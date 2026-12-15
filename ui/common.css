@@ -1,0 +1,248 @@
+@font-face {
+  font-family: DM;
+  font-weight: 100 1000;
+  src: url('@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: Newsreader;
+  font-weight: 200 800;
+  src: url('@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2')
+    format('woff2');
+}
+:root {
+  --paper: #f8f8f3;
+  --ink: #192f2b;
+  --green: #18483e;
+  --second: #5b6d66;
+  --line: #dfe4dc;
+  --faint: #eaf1ea;
+  --serif: Newsreader, Georgia, serif;
+  color: var(--ink);
+  background: var(--paper);
+  font:
+    14px/1.45 DM,
+    system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+button,
+select,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  line-height: inherit;
+}
+input,
+textarea {
+  accent-color: var(--green);
+}
+button,
+select {
+  cursor: pointer;
+}
+button {
+  border: none;
+  background: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 600;
+  transition: background 0.15s;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #6fae9c;
+  outline-offset: 3px;
+}
+header,
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 640 31px/0.95 var(--serif);
+  letter-spacing: -1.6px;
+  padding-top: 5px;
+  color: var(--green);
+}
+.brand img {
+  margin-top: -5px;
+}
+.summary {
+  position: relative;
+  overflow: hidden;
+  border-radius: 17px;
+  background: #f3efe0;
+  height: 146px;
+  isolation: isolate;
+  color: #143d34;
+}
+.stats {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  height: 100%;
+  padding-left: 20px;
+  line-height: 1.2;
+  font-size: 14px;
+  font-weight: 550;
+}
+.landscape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.number {
+  font: 530 59px/0.9 var(--serif);
+  letter-spacing: -3px;
+  margin: 17px 0 0 -2px;
+  font-variant-numeric: lining-nums;
+}
+.number span {
+  font: 480 23px/1 var(--serif);
+  color: #51665a;
+  letter-spacing: -1px;
+}
+.none {
+  font: 500 27px/1 var(--serif);
+  width: 130px;
+  margin-top: 12px;
+}
+.eyebrow {
+  font-weight: 750;
+  font-size: 10.5px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+.site-icon {
+  height: 29px;
+  width: 29px;
+  border-radius: 8px;
+  color: white;
+  flex: none;
+}
+.x {
+  background: #171c1b;
+  padding: 2px;
+}
+.reddit {
+  background: #f35423;
+  border-radius: 50%;
+}
+.hn {
+  background: #fa7728;
+}
+.linkedin {
+  background: #1269b2;
+}
+.instagram {
+  background: radial-gradient(
+    circle at 23% 105%,
+    #ffd465 3%,
+    #fa6938 28%,
+    #dd3078 55%,
+    #8a39c6 83%
+  );
+}
+.site {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  font-weight: 600;
+  letter-spacing: -0.15px;
+}
+.site + .site {
+  border-top: 1px solid var(--line);
+}
+.site-name {
+  flex: 1;
+}
+.mode {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  color: #53645d;
+  background: #eeefe9;
+  border-radius: 9px;
+}
+.mode select {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: 630;
+  appearance: none;
+  padding: 7px 28px 7px 11px;
+  font-size: 12px;
+  line-height: 16px;
+  border-radius: 9px;
+  min-width: 89px;
+}
+.mode option {
+  background: white;
+  color: var(--ink);
+}
+.mode svg {
+  position: absolute;
+  right: 9px;
+  pointer-events: none;
+}
+.mode.limit {
+  color: #265846;
+  background: #e2eee4;
+}
+.mode.block {
+  color: #924927;
+  background: #fbeada;
+}
+.mode:hover {
+  filter: brightness(0.96);
+}
+.primary {
+  border-radius: 11px;
+  background: var(--green);
+  color: white;
+  min-height: 43px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+.primary:not(:disabled):hover {
+  background: #286052;
+}
+.error {
+  color: #9e3325;
+  font-weight: 580;
+  padding: 10px 0;
+}
+body {
+  font:
+    14px/1.45 DM,
+    system-ui,
+    sans-serif;
+}

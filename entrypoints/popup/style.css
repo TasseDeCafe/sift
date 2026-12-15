@@ -1,0 +1,50 @@
+body {
+  width: 380px;
+  padding: 14px 21px 12px;
+}
+header {
+  margin-bottom: 16px;
+}
+.settings {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--green);
+}
+.settings:hover {
+  background: #e8ede7;
+}
+.heading {
+  margin: 17px 0 4px;
+}
+h1 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+}
+.heading span,
+.count,
+footer {
+  color: var(--second);
+  font-size: 12px;
+  font-weight: 480;
+}
+.count {
+  margin-right: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.primary {
+  margin-top: 11px;
+  width: 100%;
+}
+.primary svg:last-child {
+  margin-left: auto;
+}
+footer {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}

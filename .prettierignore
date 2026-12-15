@@ -1,0 +1,11 @@
+node_modules
+.output
+.wxt
+.DS_Store
+.env*
+test-results
+playwright-report
+*.log
+pnpm-lock.yaml
+build
+preferences.local.json

@@ -1,0 +1,76 @@
+/* Only the explicit feed routes get a marker. Navigation removes it synchronously. */
+html[data-sift-block='instagram']
+  :is(main, [role='main']):not(:has(input[type='password'], form[action*='login'])),
+html[data-sift-block='x']
+  :is([data-testid='primaryColumn'], main:not(:has([data-testid='primaryColumn']))):not(
+    :has(input[type='password'])
+  ),
+html[data-sift-block='reddit']
+  :is(shreddit-feed, #siteTable, [data-testid='post-container'], shreddit-post),
+html[data-sift-block='hn'] #bigbox > td > table,
+html[data-sift-block='linkedin'] :is(main, [role='main']),
+html[data-sift-quiet='x']
+  :is(
+    [data-testid='trend'],
+    [data-testid='placementTracking'],
+    [data-testid='UserCell'],
+    [data-testid='sidebarColumn'] aside
+  ),
+html[data-sift-quiet='linkedin'] :is(.scaffold-layout__aside, .ad-banner-container),
+html[data-sift-quiet='reddit']
+  :is(
+    shreddit-ad-post,
+    shreddit-async-loader[bundlename='shreddit-ad-post'],
+    .promotedlink,
+    [data-testid='frontpage-sidebar']
+  ),
+html[data-sift-quiet='hn'] .subtext .score,
+html[data-sift-limit] [data-sift-post='hide'],
+html[data-sift-limit] [data-sift-post='end'],
+html[data-sift-limit='hn'] tr:is([data-sift-post='end'], [data-sift-post='hide']) + tr,
+html[data-sift-limit='hn'] tr:is([data-sift-post='end'], [data-sift-post='hide']) + tr + .spacer,
+html[data-sift-finished]
+  :is(
+    .morelink,
+    .load-more,
+    faceplate-partial[src*='after='],
+    .scaffold-finite-scroll__load-button
+  ) {
+  display: none !important;
+}
+
+html[data-sift-limit='x']
+  :is(main, [data-testid='primaryColumn'])
+  article[data-testid='tweet']:not([data-sift-post]),
+html[data-sift-limit='reddit']
+  :is(shreddit-post, #siteTable > .thing.link, [data-testid='post-container']):not(
+    [data-sift-post]
+  ),
+html[data-sift-limit='hn'] tr.athing[id]:not([data-sift-post]),
+html[data-sift-limit='hn'] tr.athing[id]:not([data-sift-post]) + tr,
+html[data-sift-limit='linkedin']
+  main
+  :is(
+    .feed-shared-update-v2,
+    [data-urn^='urn:li:activity:'],
+    [data-view-name='feed-full-update'],
+    [data-view-name='feed-update'],
+    [data-id^='urn:li:activity:'],
+    [data-testid='mainFeed'] > div[role='listitem']
+  ):not([data-sift-post], [data-sift-post] *),
+html[data-sift-limit] [data-sift-post='wait'],
+html[data-sift-limit='hn'] tr[data-sift-post='wait'] + tr {
+  visibility: hidden !important;
+}
+
+/* A small nonzero footprint lets X measure filtered cells in its virtual timeline. */
+html[data-sift-limit='x'] [data-testid='cellInnerDiv']:has([data-sift-post='hide']) {
+  min-height: 1px !important;
+}
+
+html[data-sift-finished] #sift-notice {
+  min-height: 65vh !important;
+}
+html[data-sift-limit] [role='dialog'] [data-testid='tweet']:not([data-sift-post]) {
+  visibility: visible !important;
+}
