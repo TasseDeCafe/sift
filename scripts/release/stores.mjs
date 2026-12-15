@@ -16,7 +16,7 @@ async function chromeRequest(token, action, options = {}) {
       ...options,
       redirect: 'error',
       signal: AbortSignal.timeout(90000),
-      headers: { ...options.headers, authorization: 'Bearer ' + token },
+      headers: { 'x-goog-api-version': '2', ...options.headers, authorization: 'Bearer ' + token },
     },
   );
   const result = await response.json();
@@ -52,7 +52,7 @@ export async function firefoxStatus(keys = account('firefox')) {
   const r = await amo(amoBase + '?filter=all', {}, keys);
   if (r.status === 404) return { exists: false };
   if (!r.ok || r.data.guid !== firefoxID) throw Error('Check Firefox ownership, HTTP ' + r.status);
-  const versions = await amo(amoBase + 'versions/?filter=all', {}, keys);
+  const versions = await amo(amoBase + 'versions/?filter=all_without_unlisted', {}, keys);
   if (!versions.ok) throw Error('Unable to verify Firefox versions, HTTP ' + versions.status);
   return {
     exists: true,
@@ -72,7 +72,7 @@ export async function firefoxStatus(keys = account('firefox')) {
   };
 }
 
-export async function submitChrome(dir, version, { draft = false } = {}) {
+export async function submitChrome(dir, version) {
   const token = await oauth();
   const status = await chromeStatus(token);
   if (status.blocked) throw Error('Resolve the Chrome dashboard warning before publishing.');
@@ -80,28 +80,26 @@ export async function submitChrome(dir, version, { draft = false } = {}) {
     return 'Already published or submitted.';
   if (status.submitted && !['REJECTED', 'CANCELLED'].includes(status.submitted.state))
     throw Error('Check the existing Chrome submission before uploading another version.');
-  if (!draft) {
-    if (!status.live)
-      throw Error(
-        'Finish the first private Chrome listing in the dashboard before submitting updates.',
-      );
-    const upload = await chromeRequest(token, 'upload', {
-      method: 'POST',
-      headers: { 'content-type': 'application/zip' },
-      body: readFileSync(join(dir, 'build', 'sift-' + version + '-chrome.zip')),
-    });
-    let state = upload.uploadState;
-    for (let i = 0; state === 'UPLOAD_IN_PROGRESS' && i < 30; i++) {
-      await sleep(2500);
-      state = (await chromeStatus(token)).lastUpload;
-    }
-    if (state !== 'SUCCEEDED' && state !== 'UPLOAD_SUCCESS' && state !== 'UPLOAD_SUCCEEDED')
-      throw Error(
-        'Chrome package upload state: ' + state + '. Inspect the dashboard before retrying.',
-      );
-    if (upload.crxVersion && upload.crxVersion !== version)
-      throw Error('Chrome reported a different version.');
+  if (!status.live)
+    throw Error(
+      'Finish the first private Chrome listing in the dashboard before submitting updates.',
+    );
+  const upload = await chromeRequest(token, 'upload', {
+    method: 'POST',
+    headers: { 'content-type': 'application/zip' },
+    body: readFileSync(join(dir, 'build', 'sift-' + version + '-chrome.zip')),
+  });
+  let state = upload.uploadState;
+  for (let i = 0; state === 'UPLOAD_IN_PROGRESS' && i < 30; i++) {
+    await sleep(2500);
+    state = (await chromeStatus(token)).lastUpload;
   }
+  if (state !== 'SUCCEEDED')
+    throw Error(
+      'Chrome package upload state: ' + state + '. Inspect the dashboard before retrying.',
+    );
+  if (upload.crxVersion && upload.crxVersion !== version)
+    throw Error('Chrome reported a different version.');
   const result = await chromeRequest(token, 'publish', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

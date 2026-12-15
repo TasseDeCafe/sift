@@ -4,6 +4,13 @@ From a clean checkout of main with the changes committed, run `pnpm release:exte
 
 If the package version is newer than the latest release tag, the command uses it. Otherwise it increments the patch version. The version is stamped into the clean build and reviewer sources only. A specific version also works, for example `pnpm release:extension 0.5.0`.
 
+## Where to check the listings
+
+- [Chrome developer dashboard](https://chrome.google.com/webstore/devconsole/136c3cd8-26ff-4dd6-a225-92fe45292697/fjgeeegfiekbeaohhogbehdfaopkimpe/edit/status) and [private install link](https://chromewebstore.google.com/detail/fjgeeegfiekbeaohhogbehdfaopkimpe). Use a trusted tester account. The tester list applies across this publisher's private items.
+- [Firefox Developer Hub](https://addons.mozilla.org/en-US/developers/addon/sift-daily-feed-limits/versions) and [public install link](https://addons.mozilla.org/en-US/firefox/addon/sift-daily-feed-limits/).
+
+The initial submissions were version 0.4.0. Install links may be unavailable until the first approval. To move from a local build, enable Mac sync first, then disable the unpacked copy and install the store version. Connect sync and explicitly enable the desired AI mode in the store installation. The Keychain item can be reused.
+
 ## Local setup
 
 Use Node 24 or 26, pnpm 12.4.1, Git, tar and unzip. Install dependencies with `pnpm install --frozen-lockfile`. For browser tests, run `pnpm exec playwright install chromium` once. Use a Mac with the Swift compiler to include native database tests.
