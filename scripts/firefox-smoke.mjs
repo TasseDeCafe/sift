@@ -10,13 +10,21 @@ const exe =
   (process.platform === 'darwin' ? '/Applications/Firefox.app/Contents/MacOS/firefox' : 'firefox');
 const profile = await mkdtemp(join(tmpdir(), 'sift-ff-'));
 const checkKeychain = process.argv.includes('--keychain');
+const syncTest = process.env.SIFT_SYNC_TEST_HOST;
+if (syncTest) assert.match(syncTest, /^app\.sift\.test_[a-f0-9]+$/);
 // Test a copy. Let Firefox open its own extension page so the test doesn't
 // rely on a preset UUID or WebDriver access to privileged extension pages.
 const extension = join(profile, 'test-extension');
 await cp(resolve('build/firefox-mv2'), extension, { recursive: true });
 const manifestFile = join(extension, 'manifest.json');
 const manifest = JSON.parse(await readFile(manifestFile, 'utf8'));
-if (checkKeychain) {
+if (syncTest) {
+  const background = join(extension, manifest.background.scripts[0]);
+  const code = await readFile(background, 'utf8');
+  assert.ok(code.includes('app.sift.keychain'));
+  await writeFile(background, code.replaceAll('app.sift.keychain', syncTest));
+}
+if (checkKeychain || syncTest) {
   manifest.permissions.push('nativeMessaging');
   manifest.optional_permissions = manifest.optional_permissions.filter(
     (p) => p !== 'nativeMessaging',
@@ -47,6 +55,20 @@ await writeFile(
         });
       }
       if(document.querySelector('h1').textContent!=='Feed settings') throw Error();
+      if(${!!syncTest}){
+        const send=message=>browser.runtime.sendMessage(message);
+        if(!await send({type:'join'})){location.hash='join-failed';return}
+        const {settings,ledger}=await browser.storage.local.get(['settings','ledger']);
+        if(settings.limit!==11 || settings.exclude!=='synthetic mute' || ledger.seen.length!==1){
+          location.hash='import-failed';return
+        }
+        const history=await send({type:'review'});
+        if(history?.items?.length!==1 || history.items[0].reason!=='muted'){location.hash='review-failed';return}
+        if(!await send({type:'clearReview'}) ||
+           !await send({type:'save',patch:{limit:13,include:'oranges',modes:{linkedin:'block'}}})){
+          location.hash='save-failed';return
+        }
+      }
       if(${checkKeychain}){
         const result=await browser.runtime.sendNativeMessage('app.sift.keychain',{operation:'status'});
         if(typeof result.present!=='boolean') {location.hash='helper-error';return}
@@ -110,26 +132,28 @@ try {
   assert.equal(status, 'ready', 'Firefox options smoke check returned ' + status);
   console.log('Options page rendered.');
   if (checkKeychain) console.log('Firefox reached the installed Keychain helper.');
-  const { context } = await send('browsingContext.create', { type: 'tab' });
-  const navigate = (url) => send('browsingContext.navigate', { context, url, wait: 'complete' });
-  const evaluate = async (expression) =>
-    (await send('script.evaluate', { target: { context }, expression, awaitPromise: true })).result
-      ?.value;
-  await navigate('https://news.ycombinator.com/');
-  await evaluate('new Promise(resolve=>setTimeout(resolve,2000))');
-  const count = await evaluate(
-    'document.querySelectorAll("[data-sift-post=show], [data-sift-post=hide]").length',
-  );
-  assert.ok(count > 0, 'Expected at least one processed story, got ' + count);
-  console.log('Processed ' + count + ' stories on the public Hacker News front page.');
-  await navigate('https://news.ycombinator.com/item?id=1');
-  assert.equal(
-    await evaluate(
-      'document.querySelectorAll("[data-sift-post], [data-sift-limit], [data-sift-block]").length',
-    ),
-    0,
-  );
-  console.log('Direct discussion untouched.');
+  if (!syncTest) {
+    const { context } = await send('browsingContext.create', { type: 'tab' });
+    const navigate = (url) => send('browsingContext.navigate', { context, url, wait: 'complete' });
+    const evaluate = async (expression) =>
+      (await send('script.evaluate', { target: { context }, expression, awaitPromise: true }))
+        .result?.value;
+    await navigate('https://news.ycombinator.com/');
+    await evaluate('new Promise(resolve=>setTimeout(resolve,2000))');
+    const count = await evaluate(
+      'document.querySelectorAll("[data-sift-post=show], [data-sift-post=hide]").length',
+    );
+    assert.ok(count > 0, 'Expected at least one processed story, got ' + count);
+    console.log('Processed ' + count + ' stories on the public Hacker News front page.');
+    await navigate('https://news.ycombinator.com/item?id=1');
+    assert.equal(
+      await evaluate(
+        'document.querySelectorAll("[data-sift-post], [data-sift-limit], [data-sift-block]").length',
+      ),
+      0,
+    );
+    console.log('Direct discussion untouched.');
+  }
   await send('webExtension.uninstall', { extension: addon.extension });
 } finally {
   socket?.close();

@@ -360,3 +360,61 @@ output {
   color: #993c20;
   font-weight: 550;
 }
+.mac-sync {
+  margin-top: 20px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 16px;
+}
+.mac-sync strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--green);
+}
+.mac-sync p {
+  margin-top: 9px;
+  font-size: 13px;
+}
+.mac-sync .actions {
+  margin-top: 15px;
+  gap: 5px;
+}
+.mac-sync button {
+  font-size: 12px;
+  padding: 9px 10px;
+}
+.mac-sync button:disabled {
+  opacity: 0.55;
+}
+.sync-state {
+  padding: 3px 9px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 650;
+  background: #eff0ec;
+  color: var(--second);
+}
+.linked .sync-state {
+  background: #dceee2;
+  color: #245445;
+}
+.linked .sync-state.issue {
+  background: #ffead3;
+  color: #8d3c23;
+}
+.mac-sync [role='status'] {
+  font-weight: 550;
+  color: var(--green);
+}
+@media (max-height: 760px) {
+  aside {
+    position: static;
+  }
+}
+@media (max-width: 780px) {
+  .mac-sync {
+    margin: 18px 0;
+  }
+}

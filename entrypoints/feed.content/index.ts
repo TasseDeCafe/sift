@@ -2,7 +2,7 @@ import './style.css';
 import { browser } from 'wxt/browser';
 import { feedFor, matches, type Site } from '../../lib/sites';
 import { defaults, dayKey, today, remaining, type Ledger, type Settings } from '../../lib/policy';
-import { initial, snapshot } from '../../lib/storage';
+import { initial, snapshot, refreshShared } from '../../lib/storage';
 import { meter } from '../../lib/meter';
 import { mountNotice } from '../../lib/notice';
 
@@ -12,6 +12,8 @@ export default defineContentScript({
   main(ctx) {
     let settings: Settings | undefined;
     let ledger: Ledger = today();
+    let macVersion: string | undefined;
+    let syncFailed = false;
     let lastDay = dayKey();
     let route = '';
     let controller: AbortController | undefined;
@@ -28,7 +30,7 @@ export default defineContentScript({
       delete root.dataset.siftLimit;
       delete root.dataset.siftQuiet;
     }
-    function block(site: Site, signal: AbortSignal, reason: 'end' | 'block' = 'block') {
+    function block(site: Site, signal: AbortSignal, reason: 'end' | 'block' | 'sync' = 'block') {
       const root = document.documentElement;
       let panel: ReturnType<typeof mountNotice> | undefined;
       const render = () => {
@@ -91,10 +93,10 @@ export default defineContentScript({
         if (settings) {
           const rules = settings;
           const available = () => remaining(rules, ledger, site);
-          if (available() <= 0) {
+          if (syncFailed || available() <= 0) {
             delete root.dataset.siftLimit;
-            refresh = block(site, controller.signal, 'end');
-          } else refresh = meter(site, rules, controller.signal, available);
+            refresh = block(site, controller.signal, syncFailed ? 'sync' : 'end');
+          } else refresh = meter(site, rules, controller.signal, available, macVersion);
         }
       }
       refresh?.();
@@ -131,9 +133,20 @@ export default defineContentScript({
     ctx.addEventListener(window, 'wxt:locationchange', () => ctx.setTimeout(() => sync(), 0));
     ctx.addEventListener(window, 'pageshow', () => sync());
     ctx.addEventListener(document, 'visibilitychange', () => sync());
-    ctx.setInterval(() => sync(), 15000);
+    function pull() {
+      if (macVersion && !document.hidden && feedFor(new URL(location.href))) void refreshShared();
+    }
+    ctx.addEventListener(window, 'focus', pull);
+    ctx.addEventListener(window, 'wxt:locationchange', () => ctx.setTimeout(pull, 0));
+    ctx.addEventListener(document, 'visibilitychange', pull);
+    ctx.setInterval(() => {
+      sync();
+      pull();
+    }, 10000);
     function changed(changes: Record<string, { newValue?: unknown }>, area: string) {
       if (area !== 'local') return;
+      if (changes.macVersion) macVersion = changes.macVersion.newValue as string | undefined;
+      if (changes.syncFailed) syncFailed = !!changes.syncFailed.newValue;
       if (changes.ledger) {
         ledger = today(changes.ledger.newValue as Ledger | undefined);
         if (refresh) ctx.requestAnimationFrame(() => refresh?.());
@@ -141,7 +154,7 @@ export default defineContentScript({
       if (changes.settings) {
         settings = (changes.settings.newValue as Settings | undefined) ?? initial;
         sync(true);
-      } else if (changes.revision) sync(true);
+      } else if (changes.revision || changes.syncFailed || changes.macVersion) sync(true);
     }
     browser.storage.onChanged.addListener(changed);
     ctx.onInvalidated(() => {
@@ -151,8 +164,14 @@ export default defineContentScript({
       if (browser.runtime?.id) browser.storage?.onChanged.removeListener(changed);
     });
     void snapshot()
-      .then((data) => {
+      .then(async (data) => {
+        if (data.macVersion && feedFor(new URL(location.href))) {
+          await refreshShared();
+          data = await snapshot();
+        }
         if (!settings) {
+          macVersion = data.macVersion;
+          syncFailed = data.syncFailed;
           ledger = data.ledger;
           settings = data.settings;
           sync(true);

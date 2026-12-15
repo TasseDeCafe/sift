@@ -24,7 +24,7 @@ const support = join(homedir(), 'Library/Application Support');
 const app = join(support, 'Sift');
 const binary = join(app, 'sift-keychain');
 const stamp = join(app, 'build.json');
-const modules = ['native/Keychain.swift', 'native/Protocol.swift'];
+const modules = ['native/Keychain.swift', 'native/Protocol.swift', 'native/SyncStore.swift'];
 const source = [...modules, 'native/Host.swift'];
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 const run = (exe, args) => execFileSync(exe, args, { stdio: 'inherit' });

@@ -29,9 +29,23 @@ Use native X Lists, Reddit custom feeds, follows and mutes to select your source
 
 ### Daily allowance
 
-By default, the four filtered sites share 20 posts per local calendar day. You can set separate limits. Each browser profile has its own local count. A card counts when it comes into view on the active page and passes your filters. Several posts can fit on one screen. Scrolling past one quickly can still count. Repeated post IDs are free. Sift can also skip repeated external links when the site supplies a usable URL.
+By default, the four filtered sites share 20 posts per local calendar day. You can set separate limits. Profiles start with independent counts. Connect profiles with **Sync on this Mac** to use one allowance across browsers. A card counts when it comes into view on the active page and passes your filters. Several posts can fit on one screen. Scrolling past one quickly can still count. Repeated post IDs are free. Sift can also skip repeated external links when the site supplies a usable URL.
 
 After the final slot, the current selection stays readable and subsequent feed visits show the end screen. A direct post or message always bypasses the allowance. Original mode opts that site out of Sift entirely. There is also a stop after 60 distinct exclusions on a page so a very selective rule cannot keep consuming lazy-loaded posts indefinitely.
+
+### Sync on this Mac
+
+Google Chrome, Firefox and Firefox Developer Edition can share one set of rules, allowance, classification cache and filter review on a single macOS user account. Sync is optional and needs no cloud account or API key.
+
+1. With the Xcode command line tools installed, run `pnpm build:both` and `pnpm keychain:install` from the project root. If you installed an earlier helper for Keychain, run the installer again to add sync. Reload both browser extensions and refresh open feed tabs.
+2. Start in the browser with the settings you want to keep. Open **Filters and limits → Sync on this Mac → Connect this browser**. Allow communication with the Mac helper.
+3. Connect the other browser the same way. The first connection creates the shared rules. Later connections adopt them and merge today’s existing usage and eligible review entries. The same post ID on the same site counts once. If the combined usage already meets the limit, the feeds close for the rest of the day. Shared links still open.
+
+The Mac checks the remaining allowance before revealing each new batch, even when both browsers are open. Active feeds and settings pages refresh on focus and about every ten seconds. **Sync now** requests a fresh copy immediately. The popup shows **Shared on this Mac** when linked.
+
+Changes to site modes, limits, topics, muted phrases, reading preferences and filter switches apply to linked profiles. The same model and reading instructions can reuse cached decisions across browsers. Each profile chooses its own AI provider, permissions and key access. Connecting a browser does not turn on cloud classification. Review still requires the 12-second pause. Clearing or disabling review clears the shared history.
+
+If the helper is unavailable, filtered feeds pause and retry. Direct links and messages still work. **Disconnect sync** keeps the last known rules and count in this browser, and leaves shared history in the Mac database. Disconnecting sync and disconnecting Keychain are separate actions.
 
 ### Filters
 
@@ -45,7 +59,7 @@ After the final slot, the current selection stays readable and subsequent feed v
 The default is **Keywords only**. To enable the paid classifier, open **Filters and limits → Reading preferences** and select **Claude Haiku 5.5**. Enter your preferences and choose how to store your [Anthropic API key](https://platform.claude.com/settings/keys).
 
 - **This browser session** keeps the key in [browser session storage](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/storage/session). Enter it again after restarting or reloading. The extension requests access to the Anthropic API. **Forget key and disconnect** clears this browser’s key.
-- **macOS Keychain** uses a separate helper shared by Google Chrome, Firefox and Firefox Developer Edition on the same Mac user account. The extension requests Native Messaging permission. The native helper collects the key in a secure password field and sends requests to Anthropic. It returns decisions and status information to the extension. The key stays out of the browser. Each browser still has its own post allowance, settings, consent and review history.
+- **macOS Keychain** uses a separate helper shared by Google Chrome, Firefox and Firefox Developer Edition on the same Mac user account. The extension requests Native Messaging permission. The native helper collects the key in a secure password field and sends requests to Anthropic. It returns decisions and status information to the extension. The key stays out of the browser. Keychain and sync can be enabled independently.
 
 **What leaves your Mac** — Haiku receives your written preferences and up to eight excerpts per request. Excerpts can contain names, article domains, links and other personal information from signed-in or restricted feeds. The API key authenticates requests. There is no Sift server. Direct messages, Instagram, review history, browser cookies, images and full page HTML are excluded. Your API plan, provider terms and [pricing](https://platform.claude.com/docs/en/about-claude/pricing) apply. The post allowance limits what you see. More posts may be evaluated and billed to find those matches. Keyword rules take over if the key, permission, helper or service is unavailable.
 
@@ -57,11 +71,11 @@ The default is **Keywords only**. To enable the paid classifier, open **Filters 
 
 The helper lives in `~/Library/Application Support/Sift` and runs only on demand. The browser registrations are named `app.sift.keychain.json` in the user-level [Chrome](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) and [Firefox](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_manifests) native messaging directories. If you move the checkout, rerun the installer. To register a store version, supply the Chrome ID as `pnpm keychain:install <extension-id>`. This replaces the local Chrome registration. Firefox uses the same fixed add-on ID.
 
-Run `pnpm keychain:uninstall` to remove Sift’s helper and its registrations. This leaves the Keychain item intact. To remove the item too, use Sift’s delete control first or find **Sift — Anthropic API key** in Keychain Access.
+Run `pnpm keychain:uninstall` to remove Sift’s helper and its registrations. This leaves the Keychain item and sync database intact. To remove the item too, use Sift’s delete control first or find **Sift — Anthropic API key** in Keychain Access.
 
 ### Privacy and limits
 
-With cloud classification off, all filtering happens locally. The extension uses browser local storage. Today’s count stores truncated SHA-256 digests of post identifiers and external links. Optional local review stores up to 100 filtered excerpts of up to 480 characters, reasons and reconstructed post links. Older days are excluded from review and cleared at background startup, day rollover or the next relevant write. No messages, blocked Instagram items or entire timelines are collected for review. There is no telemetry.
+With cloud classification off, all filtering happens locally. The extension uses browser local storage. Connected profiles also use `~/Library/Application Support/Sift/sync.sqlite3`, a local SQLite file with macOS user-only permissions. The database is not separately encrypted. It contains rules, post and link hashes, up to 400 classification hashes and labels, and optional review excerpts. It never contains an API key. The helper expires the daily records on the first operation of the next local day. Today’s count stores truncated SHA-256 digests of post identifiers and external links. Optional local review stores up to 100 filtered excerpts of up to 480 characters, reasons and reconstructed post links. Older days are excluded from review and cleared at background startup, day rollover or the next relevant write. No messages, blocked Instagram items or entire timelines are collected for review. There is no telemetry.
 
 This is a desktop web extension. Feed markup varies with website experiments, language and login state. A site change can make cards escape detection. Report the site, route pattern, browser and a sanitized example of the post container. Keep private messages, login cookies and personal content out of issue reports.
 
@@ -69,9 +83,10 @@ This is a desktop web extension. Feed markup varies with website experiments, la
 
 - `pnpm dev` or `pnpm dev:firefox` starts WXT development mode.
 - `pnpm build:both` rebuilds the two local extensions in place. `pnpm zip` and `pnpm zip:firefox` produce generic production packages in separate output directories.
+- `pnpm test:sync:browsers` rebuilds both targets and checks sharing in disposable Chrome and Firefox profiles with a temporary sync-only helper and database. It creates a uniquely named Firefox native messaging registration for the test and removes it on exit.
 - `pnpm test:keychain` uses a disposable Keychain item across two processes on macOS, then deletes it. After installing the helper and building both targets, `pnpm test:keychain:browsers` checks the native connection in fresh browser profiles. These tests make no Anthropic requests.
 - `pnpm check` generates WXT types and checks TypeScript.
-- `pnpm test` exercises the policy, URL routing, history and model response validation.
+- `pnpm test` exercises the policy, URL routing, history and model response validation. On macOS it also tests the Swift store in concurrent processes, including races for the last slot and reuse of AI classifications.
 - `pnpm exec playwright install chromium` sets up the Chromium test browser if needed. `pnpm test:e2e` builds the real Chrome extension and runs local website fixtures in a temporary profile.
 - `pnpm build:firefox && node scripts/firefox-smoke.mjs` temporarily installs the build into a fresh Firefox profile and checks the public Hacker News site. Set `FIREFOX_BIN` to a custom executable if needed. The test requires internet access.
 - `pnpm format` formats source files. `node scripts/icons.mjs` regenerates PNGs from the vector mark.

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
-import { access, cloudPermissions, cloudState, type Connection } from '../../lib/connection';
+import { releaseAccess, cloudPermissions, cloudState, type Connection } from '../../lib/connection';
 import { KeychainError, manageKeychain } from '../../lib/keychain';
 import type { KeyStorage, Settings } from '../../lib/policy';
 
@@ -38,7 +38,7 @@ export function useCredentials(settings?: Settings) {
   }, [storage, haiku]);
 
   async function disconnect() {
-    await browser.permissions.remove(cloudPermissions(storage));
+    await releaseAccess(storage);
     await browser.storage.session.remove(['haikuKey', 'haikuError']);
     await browser.storage.local.set({ revision: Date.now() });
     setApiKey('');
@@ -88,11 +88,11 @@ export function useCredentials(settings?: Settings) {
             if (!(await manageKeychain('setup'))) throw new KeychainError('No key was saved.');
           } catch (error) {
             // Leave an existing session connection and its data consent intact on cancellation.
-            if (previous.engine !== 'haiku')
-              await browser.permissions.remove(cloudPermissions(storage));
-            else if (old !== storage) await browser.permissions.remove(access(storage));
+            if (previous.engine !== 'haiku') await releaseAccess(storage);
+            else if (old !== storage) await releaseAccess(storage, false);
             throw error;
           }
+          await browser.storage.local.remove('keychainDisconnected');
           await browser.storage.session.remove(['haikuKey', 'haikuError']);
         } else if (apiKey.trim()) {
           await browser.storage.session.set({ haikuKey: apiKey.trim() });
@@ -100,10 +100,10 @@ export function useCredentials(settings?: Settings) {
         }
         setConnection({ connected: true });
       }
-      if (old !== storage) await browser.permissions.remove(access(old));
+      if (old !== storage) await releaseAccess(old, false);
     } else if (previous.engine === 'haiku') {
       await browser.storage.session.remove(['haikuKey', 'haikuError']);
-      await browser.permissions.remove(cloudPermissions(old));
+      await releaseAccess(old);
     }
     setApiKey('');
   }

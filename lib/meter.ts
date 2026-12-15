@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import type { Label } from './haiku';
+import { cachedBatch } from './shared-cache';
 import { classify } from './model';
 import { mountNotice } from './notice';
 import { digest, makeFilter, matchingTerm, type Settings, type Verdict } from './policy';
@@ -16,6 +17,7 @@ export function meter(
   settings: Settings,
   signal: AbortSignal,
   available: () => number,
+  version?: string,
 ) {
   const filter = makeFilter(settings);
   const selector = selectors[site];
@@ -72,7 +74,7 @@ export function meter(
           reason,
           url,
           term,
-          text: post.text.slice(0, 480),
+          text: post.text.slice(0, 480).toWellFormed(),
         })),
       );
     }
@@ -94,16 +96,31 @@ export function meter(
     if (unknown.length) {
       try {
         const texts = unknown.map((t) => t.post.text);
-        const results: (Label | 'model')[] | null =
-          settings.engine === 'haiku'
-            ? await browser.runtime.sendMessage({ type: 'haiku', site, texts })
-            : (
-                await classify(
-                  texts,
-                  settings.instructions,
-                  AbortSignal.any([signal, AbortSignal.timeout(9000)]),
-                )
-              ).map((keep) => (keep ? 'keep' : 'model'));
+        const onDevice = async (batch: string[]): Promise<Label[]> =>
+          (
+            await classify(
+              batch,
+              settings.instructions,
+              AbortSignal.any([signal, AbortSignal.timeout(9000)]),
+            )
+          ).map((keep) => (keep ? 'keep' : 'unrelated'));
+        let results: (Label | 'model')[] | null;
+        if (settings.engine === 'haiku') {
+          results = await browser.runtime.sendMessage({ type: 'haiku', site, texts, version });
+        } else {
+          const values = version
+            ? await cachedBatch(
+                version,
+                texts,
+                'local-v1',
+                settings.instructions,
+                (request) => browser.runtime.sendMessage({ type: 'localCache', site, request }),
+                onDevice,
+                signal,
+              )
+            : await onDevice(texts);
+          results = values.map((label) => (label === 'keep' ? 'keep' : 'model'));
+        }
         if (!active()) return [];
         if (!results || results.length !== texts.length) throw Error('Classification unavailable');
         unknown.forEach(({ post }, index) => modelResults.set(post.text, results[index]!));
@@ -146,6 +163,7 @@ export function meter(
       if (!active() || finish || document.hidden || !targets.every(current)) return;
       const results: Verdict[] | null = await browser.runtime.sendMessage({
         type: 'admit',
+        version,
         site,
         batch,
       });
@@ -162,7 +180,7 @@ export function meter(
     } finally {
       if (review.length && active()) {
         void Promise.all(review.splice(0))
-          .then((items) => browser.runtime.sendMessage({ type: 'hide', site, items }))
+          .then((items) => browser.runtime.sendMessage({ type: 'hide', site, items, version }))
           .catch(() => {});
       }
       busy = false;

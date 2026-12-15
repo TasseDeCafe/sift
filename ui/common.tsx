@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { browser } from 'wxt/browser';
 import { names, sites, type Site } from '../lib/sites';
 import { type Ledger, type Mode, type Settings } from '../lib/policy';
-import { snapshot } from '../lib/storage';
+import { snapshot, refreshShared } from '../lib/storage';
 import './common.css';
 
 export function useSnapshot() {
@@ -19,10 +19,18 @@ export function useSnapshot() {
         })
         .catch(() => setFailed(true));
     }
+    const pull = () => {
+      if (!document.hidden) void refreshShared().then(load);
+    };
     load();
+    pull();
+    window.addEventListener('focus', pull);
+    document.addEventListener('visibilitychange', pull);
     browser.storage.onChanged.addListener(load);
-    const interval = setInterval(load, 30000);
+    const interval = setInterval(pull, 10000);
     return () => {
+      window.removeEventListener('focus', pull);
+      document.removeEventListener('visibilitychange', pull);
       browser.storage.onChanged.removeListener(load);
       clearInterval(interval);
     };

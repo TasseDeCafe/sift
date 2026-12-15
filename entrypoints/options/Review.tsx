@@ -33,6 +33,35 @@ export function ReviewPanel({
     };
   }, [seconds]);
 
+  const showing = !!review;
+  useEffect(() => {
+    if (!showing) return;
+    let active = true;
+    async function refresh() {
+      if (document.hidden) return;
+      try {
+        const result: Review | null = await browser.runtime.sendMessage({ type: 'review' });
+        if (!active) return;
+        if (!result) throw Error('Unavailable');
+        const next = updateReview(result);
+        setReview(next);
+        setPage((current) => Math.min(current, Math.max(0, Math.ceil(next.items.length / 5) - 1)));
+      } catch {
+        if (active) {
+          dialog.current?.close();
+          setStatus('Review is unavailable. Try again.');
+        }
+      }
+    }
+    const timer = setInterval(() => void refresh(), 10000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [showing]);
+
   async function open() {
     setStatus('');
     if (seconds === null) {
@@ -41,8 +70,9 @@ export function ReviewPanel({
     }
     if (seconds > 0) return;
     try {
-      const result = await browser.storage.local.get('review');
-      setReview(updateReview(result.review as Review | undefined));
+      const result: Review | null = await browser.runtime.sendMessage({ type: 'review' });
+      if (!result) throw Error('Review unavailable');
+      setReview(updateReview(result));
       setPage(0);
       dialog.current?.showModal();
     } catch {

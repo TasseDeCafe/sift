@@ -25,9 +25,10 @@ function Popup() {
   async function setMode(site: Site, mode: Mode) {
     setError(false);
     try {
-      await browser.storage.local.set({
-        settings: { ...settings, modes: { ...settings.modes, [site]: mode } },
-      });
+      if (
+        !(await browser.runtime.sendMessage({ type: 'save', patch: { modes: { [site]: mode } } }))
+      )
+        throw Error('Sync unavailable');
     } catch {
       setError(true);
     }
@@ -44,7 +45,7 @@ function Popup() {
       <Summary settings={settings} ledger={ledger} />
       <div className="row heading">
         <h1>Your feeds</h1>
-        <span>Resets at midnight</span>
+        <span>{data.macVersion ? 'Shared on this Mac' : 'Resets at midnight'}</span>
       </div>
       {sites.map((site) => {
         const seen = ledger.seen.filter((record) => record.site === site).length;
@@ -77,7 +78,9 @@ function Popup() {
         <ArrowUpRight size={17} />
       </button>
       <footer>
-        {fallback ? (
+        {data.syncFailed ? (
+          <button onClick={options}>Sync paused · Check connection</button>
+        ) : fallback ? (
           <button onClick={options}>Haiku unavailable · Using keywords</button>
         ) : (
           <>

@@ -102,11 +102,18 @@ struct Host {
     switch command.operation {
     case .status: return Reply(present: try vault.exists())
     case .setup, .replace, .delete: return try confirmChange(command.operation, vault: vault)
+    case .sync:
+      guard let input = command.sync else { throw Failure.invalid }
+      let directory = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/Sift", isDirectory: true)
+      let db = try SyncStore(file: directory.appendingPathComponent("sync.sqlite3"))
+      return Reply(sync: try db.run(input))
     case .classify: return try await classify(command, vault: vault)
     }
   }
 
   static func main() async {
+    umask(0o077)
     let reply: Reply
     do { reply = try await run() } catch let failure as Failure {
       reply = Reply(error: failure.rawValue)

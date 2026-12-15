@@ -2,7 +2,7 @@
   "name": "sift",
   "description": "Set a daily limit, filter your feeds and keep shared links open.",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "packageManager": "pnpm@12.4.1",
   "scripts": {
@@ -22,6 +22,7 @@
     "keychain:uninstall": "node scripts/keychain.mjs uninstall",
     "test:keychain": "node scripts/keychain.mjs test",
     "test:keychain:browsers": "node scripts/chrome-keychain-smoke.mjs && node scripts/firefox-smoke.mjs --keychain",
+    "test:sync:browsers": "pnpm build:both && node scripts/sync-smoke.mjs",
     "build:both": "pnpm build && pnpm build:firefox"
   },
   "devDependencies": {

@@ -11,9 +11,16 @@ const profiles = import.meta.env.SIFT_RELEASE
 export const initial: Settings = { ...defaults, ...Object.values(profiles)[0] };
 
 export async function snapshot() {
-  const data = await browser.storage.local.get(['settings', 'ledger']);
+  const data = await browser.storage.local.get(['settings', 'ledger', 'macVersion', 'syncFailed']);
   return {
+    macVersion: data.macVersion as string | undefined,
+    syncFailed: !!data.syncFailed,
     settings: (data.settings as Settings | undefined) ?? initial,
     ledger: today(data.ledger as Ledger | undefined),
   };
+}
+
+// Called by visible extension pages and feed indexes, never on a message route.
+export function refreshShared() {
+  return browser.runtime.sendMessage({ type: 'pull' }).catch(() => false);
 }

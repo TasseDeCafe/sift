@@ -1,30 +1,32 @@
 import Foundation
 
 enum Failure: String, Error {
-  case invalid, cancelled, keychain, missing, network, response, denied
+  case invalid, cancelled, keychain, missing, network, response, denied, storage
 }
 
 enum Operation: String, Decodable {
-  case status, setup, replace, delete, classify
+  case status, setup, replace, delete, classify, sync
 }
 
 struct Command: Decodable {
   let operation: Operation
   let texts: [String]?
   let system: String?
+  var sync: SyncInput? = nil
 }
 
 enum Decision: String, Codable, CaseIterable {
   case keep, unrelated, thin, tone, unwanted
 }
 
-// Only the fields below can leave the process. Never return credentials,
-// prompt text, upstream error messages or a raw provider response.
+// Classification replies contain only decisions or fixed errors. The sync
+// operation also returns shared rules and, on review, bounded excerpts.
 struct Reply: Encodable {
   var present: Bool?
   var decisions: [Decision]?
   var error: String?
   var httpStatus: Int?
+  var sync: SyncResult?
 }
 
 func readCommand(_ input: FileHandle) throws -> Command {
@@ -38,12 +40,14 @@ func readCommand(_ input: FileHandle) throws -> Command {
     return bytes
   }
   let size = try exact(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }
-  guard size > 0 && size <= 128 * 1024 else { throw Failure.invalid }
+  guard size > 0 && size <= 896 * 1024 else { throw Failure.invalid }
   return try JSONDecoder().decode(Command.self, from: exact(Int(size)))
 }
 
 func writeReply(_ reply: Reply, to output: FileHandle) throws {
-  let bytes = try JSONEncoder().encode(reply)
+  let encoder = JSONEncoder()
+  encoder.outputFormatting = [.sortedKeys]
+  let bytes = try encoder.encode(reply)
   var size = UInt32(bytes.count)
   try withUnsafeBytes(of: &size) { try output.write(contentsOf: Data($0)) }
   try output.write(contentsOf: bytes)

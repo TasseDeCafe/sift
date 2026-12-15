@@ -10,6 +10,8 @@ import { Credentials, useCredentials } from './Credentials';
 import { KeychainError } from '../../lib/keychain';
 import { initial } from '../../lib/storage';
 import { Wordmark, SiteIcon, Summary, ModeSelect, useSnapshot } from '../../ui/common';
+import type { Edit } from '../../lib/sync-types';
+import { SyncPanel } from './SyncPanel';
 import { ReviewPanel } from './Review';
 import './style.css';
 
@@ -165,7 +167,7 @@ function Model({
 
 function Options() {
   const { data, failed } = useSnapshot();
-  const [changes, setChanges] = useState<Partial<Settings>>({});
+  const [changes, setChanges] = useState<Edit>({});
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
   const [sample, setSample] = useState('');
@@ -178,7 +180,13 @@ function Options() {
       tester.current.querySelector('textarea')?.focus({ preventScroll: true });
     }
   }
-  const settings = { ...initial, ...data?.settings, ...changes };
+  const base = data?.settings ?? initial;
+  const settings: Settings = {
+    ...base,
+    ...changes,
+    modes: { ...base.modes, ...changes.modes },
+    limits: { ...base.limits, ...changes.limits },
+  };
   const credentials = useCredentials(settings);
   const dirty = Object.keys(changes).length > 0 || !!credentials.apiKey;
   useEffect(() => {
@@ -193,8 +201,13 @@ function Options() {
   if (failed) return <p role="alert">Couldn’t open Sift settings. Reload to try again.</p>;
   if (!data) return null;
   const saved = data.settings;
-  const patch = (delta: Partial<Settings>) => {
-    setChanges((previous) => ({ ...previous, ...delta }));
+  const patch = (delta: Edit) => {
+    setChanges((previous) => ({
+      ...previous,
+      ...delta,
+      ...(delta.modes && { modes: { ...previous.modes, ...delta.modes } }),
+      ...(delta.limits && { limits: { ...previous.limits, ...delta.limits } }),
+    }));
     setStatus('');
   };
   async function save(e: FormEvent) {
@@ -207,13 +220,17 @@ function Options() {
     try {
       const submitter = (e.nativeEvent as SubmitEvent).submitter;
       await credentials.prepare(settings, saved, submitter?.getAttribute('name') === 'connect');
-      await browser.storage.local.set({ settings, revision: Date.now() });
-      if (!settings.history) await browser.runtime.sendMessage({ type: 'clearReview' });
+      if (!(await browser.runtime.sendMessage({ type: 'save', patch: changes })))
+        throw Error('Settings unavailable');
       setChanges({});
       setStatus('Saved');
     } catch (error) {
       if (error instanceof KeychainError) credentials.setNotice(error.message);
-      setStatus('Couldn’t save. Check reading preferences.');
+      setStatus(
+        error instanceof KeychainError
+          ? 'Check reading preferences.'
+          : 'Couldn’t save. Check sync and retry.',
+      );
     } finally {
       setSaving(false);
     }
@@ -261,13 +278,14 @@ function Options() {
         <aside>
           <h1>Feed settings</h1>
           <Summary settings={settings} ledger={data.ledger} />
+          <SyncPanel data={data} dirty={dirty || saving || credentials.busy} />
           <div className="privacy">
             <LockKeyhole size={17} />
             <div>
               <strong>Private by design</strong>
               <p>
-                History stays in this browser. Cloud filtering is optional. Shared links and
-                messages stay open.
+                Sync stays on this Mac. Cloud filtering is optional. Shared links and messages stay
+                open.
               </p>
             </div>
           </div>
@@ -304,13 +322,13 @@ function Options() {
                   <Amount
                     label={names[site] + ' daily limit'}
                     value={settings.limits[site]}
-                    onChange={(value) => patch({ limits: { ...settings.limits, [site]: value } })}
+                    onChange={(value) => patch({ limits: { [site]: value } })}
                   />
                 )}
                 <ModeSelect
                   site={site}
                   value={settings.modes[site]}
-                  onChange={(mode) => patch({ modes: { ...settings.modes, [site]: mode } })}
+                  onChange={(mode) => patch({ modes: { [site]: mode } })}
                 />
               </div>
             ))}
@@ -390,6 +408,12 @@ function Options() {
           <Model settings={settings} patch={patch} credentials={credentials} saving={saving} />
           <section className="card">
             <h2>Filter review</h2>
+            {data.macVersion && (
+              <p>
+                Clearing or disabling review clears today’s shared history for all connected
+                browsers.
+              </p>
+            )}
             <Toggle
               title="Keep today’s hidden posts"
               body="Store up to 100 excerpts, reasons and available post links locally. Turning this off clears them when you save."
@@ -400,7 +424,11 @@ function Options() {
               Review takes a 12-second pause on this page. Blocked feeds and posts past your daily
               limit are excluded.
             </p>
-            <ReviewPanel enabled={data.settings.history} onTest={tryPost} />
+            <ReviewPanel
+              key={data.macVersion ?? 'local'}
+              enabled={data.settings.history}
+              onTest={tryPost}
+            />
           </section>
           <footer>
             <button type="button" onClick={() => patch(initial)}>

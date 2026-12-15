@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { names, type Site } from './sites';
 
-type Reason = 'end' | 'block' | 'empty' | 'error';
+type Reason = 'end' | 'block' | 'empty' | 'error' | 'sync';
 const containers: Record<Site, string> = {
   instagram: 'main, [role="main"]',
   x: '[data-testid="primaryColumn"], main:not(:has([data-testid="primaryColumn"]))',
@@ -37,6 +37,7 @@ export function mountNotice(site: Site, reason: Reason, replace = false) {
     end: 'That’s it for today.',
     block: names[site] + ' feed is off.',
     empty: 'No more matches here.',
+    sync: 'Shared limit unavailable.',
     error: 'Sift couldn’t check your limit.',
   }[reason];
   const detail = document.createElement('p');
@@ -47,6 +48,7 @@ export function mountNotice(site: Site, reason: Reason, replace = false) {
         ? 'You can still open messages, shared posts and reels.'
         : 'Direct links and individual posts still open.',
     empty: 'You’ve reached the end of this selection.',
+    sync: 'Sift will retry automatically. Check Mac sync in settings. Shared links still open.',
     error: 'Reload this page to try again. Shared links still open.',
   }[reason];
   panel.append(document.createElement('i'), title, detail);
