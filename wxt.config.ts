@@ -13,7 +13,8 @@ export default defineConfig({
   },
   modules: ['@wxt-dev/module-react'],
   manifest: ({ browser }) => ({
-    name: 'Sift',
+    name: 'Sift – Daily Feed Limits',
+    homepage_url: 'https://github.com/TasseDeCafe/sift',
     permissions: ['storage'],
     ...(browser === 'firefox'
       ? { optional_permissions: ['https://api.anthropic.com/*', 'nativeMessaging'] }

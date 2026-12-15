@@ -1,8 +1,8 @@
 {
   "name": "sift",
-  "description": "Set a daily limit, filter your feeds and keep shared links open.",
+  "description": "Set a daily post limit, filter distracting topics and hide endless feeds while keeping direct links and messages available.",
   "private": true,
-  "version": "0.3.1",
+  "version": "0.4.0",
   "type": "module",
   "packageManager": "pnpm@12.4.1",
   "scripts": {
@@ -23,7 +23,9 @@
     "test:keychain": "node scripts/keychain.mjs test",
     "test:keychain:browsers": "node scripts/chrome-keychain-smoke.mjs && node scripts/firefox-smoke.mjs --keychain",
     "test:sync:browsers": "pnpm build:both && node scripts/sync-smoke.mjs",
-    "build:both": "pnpm build && pnpm build:firefox"
+    "build:both": "pnpm build && pnpm build:firefox",
+    "release:extension": "node scripts/release-extension.mjs",
+    "store:screenshots": "node scripts/release/screenshots.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
@@ -45,5 +47,6 @@
     "lucide-react": "^1.91.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
-  }
+  },
+  "license": "MPL-2.0"
 }

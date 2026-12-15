@@ -65,11 +65,11 @@ The default is **Keywords only**. To enable the paid classifier, open **Filters 
 
 #### Set up Keychain
 
-1. Install the Xcode command line tools if needed. From the project root, run `pnpm build:both` and then `pnpm keychain:install` once. The installer uses your macOS account and needs no administrator privileges. It registers the Chrome ID derived from the local build path and the Firefox ID in the manifest.
+1. Install the Xcode command line tools if needed. From the project root, run `pnpm build:both` and then `pnpm keychain:install` once. The installer uses your macOS account and needs no administrator privileges. It registers the store and local Chrome IDs and the Firefox ID in the manifest.
 2. Reload Sift in the browser after updating its build. In **Reading preferences**, choose **Claude Haiku 5.5 → API key storage → macOS Keychain** and click **Save and connect Keychain**. Approve the browser permission, then enter your key in the native Mac dialog. An earlier session key is never copied automatically.
 3. Enable Keychain in the other browser the same way. An existing item is reused. **Replace key** affects both browsers. **Disconnect this browser** removes that browser’s access. **Delete from Keychain** asks for confirmation and removes the shared local item. To revoke the actual API key, use Anthropic’s dashboard.
 
-The helper lives in `~/Library/Application Support/Sift` and runs only on demand. The browser registrations are named `app.sift.keychain.json` in the user-level [Chrome](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) and [Firefox](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_manifests) native messaging directories. If you move the checkout, rerun the installer. To register a store version, supply the Chrome ID as `pnpm keychain:install <extension-id>`. This replaces the local Chrome registration. Firefox uses the same fixed add-on ID.
+The helper lives in `~/Library/Application Support/Sift` and runs only on demand. The browser registrations are named `app.sift.keychain.json` in the user-level [Chrome](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) and [Firefox](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_manifests) native messaging directories. If you move the checkout, rerun the installer. The installer registers the Chrome Web Store ID and, when available, your local Chrome build ID. If moving to a store installation, rerun `pnpm keychain:install` once. Disable the unpacked copy before using the store copy to avoid duplicate filtering. Connect the new installation to Mac sync to import the shared rules. Enable AI access separately in each profile. Firefox uses the same fixed add-on ID.
 
 Run `pnpm keychain:uninstall` to remove Sift’s helper and its registrations. This leaves the Keychain item and sync database intact. To remove the item too, use Sift’s delete control first or find **Sift — Anthropic API key** in Keychain Access.
 
@@ -94,3 +94,9 @@ This is a desktop web extension. Feed markup varies with website experiments, la
 For a personal build you can put a partial settings object in `preferences.local.json` at the project root. See `Settings` in [lib/policy.ts](lib/policy.ts). It is ignored by Git but **compiled into your local extension**. Use only non-secret preferences. Rebuild and use **Restore starting preferences** then **Save changes** to apply new defaults to a previously configured profile. Packaging excludes this file from the source ZIP and compiled defaults. Always verify distribution artifacts in a clean checkout.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for a map of the code, testing guidance and update notes.
+
+## Privacy and license
+
+Read the [privacy policy](PRIVACY.md) for data use, retention and deletion options. Sift’s source code is subject to the [Mozilla Public License, version 2.0](LICENSE). Third-party fonts and libraries retain their own licenses in [public/licenses](public/licenses).
+
+Maintainers can use [the release guide](RELEASING.md) to submit a version to both browser stores.

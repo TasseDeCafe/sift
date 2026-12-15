@@ -1,0 +1,15 @@
+{
+  "categories": { "firefox": ["feeds-news-blogging", "social-communication"] },
+  "default_locale": "en-US",
+  "name": { "en-US": "Sift – Daily Feed Limits" },
+  "slug": "sift-daily-feed-limits",
+  "summary": {
+    "en-US": "Choose a daily post limit, filter your feeds by topic and keep shared links and messages available. Keyword filtering works locally without an account."
+  },
+  "homepage": { "en-US": "https://github.com/TasseDeCafe/sift" },
+  "requires_payment": false,
+  "version": {
+    "license": "MPL-2.0",
+    "approval_notes": "Build from the attached source archive with Node.js 24 or 26 and pnpm 12.4.1. From the extracted root run pnpm install --frozen-lockfile then pnpm zip:firefox. Compare build/firefox-mv2-release/ to the submitted files. No tokens, environment variables, native build or developer account are needed. Releasing is a separate command.\n\nTest on https://news.ycombinator.com/ in a clean browser. Set a small shared limit and a muted phrase under Filters and limits. Refresh the front page. Posts count when they enter view. Open an individual story or discussion directly to verify it stays accessible. The settings page includes a keyword tester. No site login is required for this test.\n\nAll core features work with local keyword filtering. Optional Haiku is disabled by default and needs a user's own paid API key and explicit consent. Its JSON responses are validated as classification labels, never executed. Optional nativeMessaging is only used for same-Mac sync or macOS Keychain authentication. The separate Swift helper is included as source under native/ with installation instructions in README.md. It is not downloaded or installed by the extension. There are no analytics. React DOM is bundled by WXT. Sift does not use dangerouslySetInnerHTML. Privacy policy https://github.com/TasseDeCafe/sift/blob/main/PRIVACY.md"
+  }
+}

@@ -15,6 +15,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { chromeID as storeID, firefoxID } from './release/ids.mjs';
 
 if (process.platform !== 'darwin') throw Error('Sift Keychain requires macOS.');
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
@@ -53,14 +54,17 @@ function register(path, data) {
 
 function install() {
   const build = resolve('build/chrome-mv3');
-  if (!process.argv[3] && !existsSync(build))
-    throw Error('Run pnpm build first or specify the store extension ID.');
-  const chromeID =
-    process.argv[3] ??
-    hash(realpathSync(build))
-      .slice(0, 32)
-      .replace(/./g, (x) => String.fromCharCode(97 + parseInt(x, 16)));
-  if (!/^[a-p]{32}$/.test(chromeID)) throw Error('Expected the Chrome extension ID.');
+  const ids = new Set([storeID]);
+  if (process.argv[3]) {
+    if (!/^[a-p]{32}$/.test(process.argv[3])) throw Error('Expected the Chrome extension ID.');
+    ids.add(process.argv[3]);
+  } else if (existsSync(build)) {
+    ids.add(
+      hash(realpathSync(build))
+        .slice(0, 32)
+        .replace(/./g, (x) => String.fromCharCode(97 + parseInt(x, 16))),
+    );
+  }
   mkdirSync(app, { recursive: true, mode: 0o700 });
   const signature = hash(source.map((path) => hash(readFileSync(path))).join(':'));
   const last = existsSync(stamp) ? JSON.parse(readFileSync(stamp, 'utf8')) : null;
@@ -95,11 +99,9 @@ function install() {
       rmSync(staging, { recursive: true, force: true });
     }
   }
-  register(chromeFile, { allowed_origins: ['chrome-extension://' + chromeID + '/'] });
-  register(firefoxFile, { allowed_extensions: ['sift@local.invalid'] });
-  console.log(
-    'Registered Sift Keychain for Chrome ' + chromeID + ' and Firefox sift@local.invalid.',
-  );
+  register(chromeFile, { allowed_origins: [...ids].map((id) => 'chrome-extension://' + id + '/') });
+  register(firefoxFile, { allowed_extensions: [firefoxID] });
+  console.log('Registered Sift for ' + ids.size + ' Chrome ID(s) and Firefox ' + firefoxID + '.');
   console.log('No API key was read or written during installation.');
 }
 

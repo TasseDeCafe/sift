@@ -1,0 +1,9 @@
+Set a daily post limit and choose which topics deserve a place in your feed. Sift works inside the sites you use, so you can keep their search, messaging and discussion tools.
+
+Choose one daily allowance across X (Twitter), Reddit, Hacker News and LinkedIn, or set a limit for each. Sift counts unique posts as they come into view. When you reach your limit, the feed ends until local midnight. You can still open direct links. Instagram’s home, Explore and Reels feeds are hidden by default, while shared reels and messages remain accessible.
+
+Keep posts that match your topics, mute phrases, skip repeated links and reduce common engagement bait. You can also disable a feed entirely or restore the original site. A short pause before reviewing hidden posts makes it easier to tune your rules without opening another endless feed.
+
+Local filtering is free and needs no account. Optional Claude Haiku classification sends reading preferences and feed excerpts to Anthropic using your own API key. Charges may apply. On a Mac, you can optionally install the separate Sift helper for Keychain storage and same-Mac sync. Instructions and source code are available on the project page.
+
+Sift works on desktop websites. Layout changes can affect filtering. It is an independent project with no affiliation to the supported sites.
