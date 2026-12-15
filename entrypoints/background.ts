@@ -5,6 +5,7 @@ import { cloudBatch } from '../lib/cloud';
 import { feedFor, hosts } from '../lib/sites';
 import { updateReview, type Review } from '../lib/review';
 import { exchange, join, mirror, save, unlink } from '../lib/sync';
+import { SyncError } from '../lib/sync-errors';
 import type { Request, CacheCommand } from '../lib/sync-types';
 
 async function localCache(request: CacheCommand) {
@@ -128,8 +129,11 @@ export default defineBackground(() => {
       return;
     queue = queue
       .then(() => handle(message))
-      .then(sendResponse)
-      .catch(() => sendResponse(null));
+      .then(sendResponse, (error: unknown) => {
+        if (message.type === 'join' || message.type === 'pull') {
+          sendResponse({ issue: error instanceof SyncError ? error.issue : 'local' });
+        } else sendResponse(null);
+      });
     return true;
   });
 });

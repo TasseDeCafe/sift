@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { dayKey, type Settings } from './policy';
 import { updateReview, type Review } from './review';
 import { snapshot } from './storage';
+import { SyncError, transportIssue } from './sync-errors';
 import type { Edit, MacCommand, MacResult, SharedRules } from './sync-types';
 
 type Snapshot = Awaited<ReturnType<typeof snapshot>>;
@@ -42,12 +43,20 @@ export function sharedRules(s: SharedRules): SharedRules {
 }
 
 export async function exchange(sync: MacCommand): Promise<MacResult> {
-  const reply = await browser.runtime.sendNativeMessage('app.sift.keychain', {
-    operation: 'sync',
-    sync,
-  });
-  if (!reply?.sync?.version || !reply.sync.rules || !Array.isArray(reply.sync.ledger?.seen))
-    throw Error('Sync unavailable');
+  let reply;
+  try {
+    reply = await browser.runtime.sendNativeMessage('app.sift.keychain', {
+      operation: 'sync',
+      sync,
+    });
+  } catch (error) {
+    throw new SyncError(transportIssue(error));
+  }
+  if (reply == null) throw new SyncError('startup');
+  if (reply.error === 'denied' || reply.error === 'storage' || reply.error === 'invalid')
+    throw new SyncError(reply.error);
+  if (!reply.sync?.version || !reply.sync.rules || !Array.isArray(reply.sync.ledger?.seen))
+    throw new SyncError('incompatible');
   return reply.sync;
 }
 

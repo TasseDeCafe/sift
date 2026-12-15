@@ -3,6 +3,23 @@ import { browser } from 'wxt/browser';
 import { MonitorCheck, RefreshCw, Unplug } from 'lucide-react';
 import type { snapshot } from '../../lib/storage';
 import { syncPermission } from '../../lib/sync';
+import { syncHelp, type SyncIssue } from '../../lib/sync-errors';
+
+// A new grant can precede availability of the native messaging API in the
+// background worker. Retry only user-initiated, idempotent connect/read actions.
+// Keep the original permission request inside the click handler.
+async function connect(type: 'join' | 'pull'): Promise<SyncIssue | undefined> {
+  for (const delay of [0, 250, 750]) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    const reply: true | { issue: SyncIssue } | null = await browser.runtime
+      .sendMessage({ type })
+      .catch(() => null);
+    if (reply === true) return;
+    const issue = reply?.issue ?? 'startup';
+    if (issue !== 'startup') return issue;
+  }
+  return 'startup';
+}
 
 export function SyncPanel({
   data,
@@ -29,9 +46,13 @@ export function SyncPanel({
         if (!(await existing) && data.settings.keyStorage === 'keychain') {
           await browser.storage.local.set({ keychainDisconnected: true });
         }
-      }
-      if (!(await browser.runtime.sendMessage({ type }))) throw Error('Unavailable');
-      if (type === 'unlink') {
+        const issue = await connect(type);
+        if (issue) {
+          setNotice(syncHelp[issue]);
+          return;
+        }
+      } else {
+        if (!(await browser.runtime.sendMessage({ type }))) throw Error('Unavailable');
         const { keychainDisconnected } = await browser.storage.local.get('keychainDisconnected');
         if (
           data.settings.engine !== 'haiku' ||
@@ -49,7 +70,11 @@ export function SyncPanel({
             : 'Up to date.',
       );
     } catch {
-      setNotice('Couldn’t reach the updated Sift helper. Check its installation and retry.');
+      setNotice(
+        type === 'unlink'
+          ? 'Couldn’t disconnect sync. Reopen Sift settings and try again.'
+          : 'The browser could not grant access to the Mac helper. Check Sift’s permissions and retry.',
+      );
     } finally {
       setBusy(false);
     }

@@ -11,19 +11,25 @@ export function useSnapshot() {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let request = 0;
+    let linked = false;
     function load() {
       const current = ++request;
       void snapshot()
         .then((v) => {
-          if (request === current) setData(v);
+          if (request !== current) return;
+          const justLinked = !linked && !!v.macVersion;
+          linked = !!v.macVersion;
+          setData(v);
+          if (justLinked && !document.hidden) void refreshShared();
         })
         .catch(() => setFailed(true));
     }
     const pull = () => {
-      if (!document.hidden) void refreshShared().then(load);
+      if (document.hidden) return;
+      if (linked) void refreshShared().then(load);
+      else load();
     };
     load();
-    pull();
     window.addEventListener('focus', pull);
     document.addEventListener('visibilitychange', pull);
     browser.storage.onChanged.addListener(load);

@@ -514,3 +514,69 @@ test('optional cloud filtering uses a session key, handles reasons, skips muted 
     )
     .toBeUndefined();
 });
+
+test('a first sync retries a transient worker failure without requesting permission twice', async () => {
+  await reset();
+  await options.reload();
+  await options.evaluate(() => {
+    let granted = false;
+    chrome.permissions.contains = async () => granted;
+    chrome.permissions.request = async () => {
+      if (granted) throw Error('Second permission prompt');
+      return (granted = true);
+    };
+  });
+  const worker = context.serviceWorkers()[0]!;
+  await worker.evaluate(() => {
+    let first = true;
+    let shared: unknown;
+    chrome.runtime.sendNativeMessage = async (_host, payload) => {
+      const { sync } = payload as { sync: { action: string; rules: unknown; ledger: unknown } };
+      if (sync.action === 'join') {
+        if (first) {
+          first = false;
+          throw new Error('Native host has exited.');
+        }
+        shared = { version: 'v1', rules: sync.rules, ledger: sync.ledger };
+      }
+      return { sync: shared };
+    };
+  });
+  await options.getByRole('button', { name: 'Connect this browser' }).click();
+  await expect(options.getByText('Disconnect sync')).toBeVisible();
+  expect(
+    await options.evaluate(async () => (await chrome.storage.local.get('macVersion')).macVersion),
+  ).toBe('v1');
+});
+
+test('a rejected sync explains the reason without leaking native errors or retrying imports', async () => {
+  await reset();
+  await options.reload();
+  await options.evaluate(() => {
+    chrome.permissions.contains = async () => true;
+    chrome.permissions.request = async () => true;
+  });
+  const worker = context.serviceWorkers()[0]!;
+  await worker.evaluate(() => {
+    let attempts = 0;
+    chrome.runtime.sendNativeMessage = async () => {
+      attempts++;
+      return { error: attempts === 1 ? 'storage' : 'invalid', message: 'sensitive detail' };
+    };
+  });
+  const panel = options.locator('.mac-sync');
+  await panel.getByRole('button', { name: 'Connect this browser' }).click();
+  await expect(panel.getByRole('status')).toContainText('shared database');
+  await expect(panel).not.toContainText('sensitive detail');
+  await expect(panel.getByText('Off', { exact: true })).toBeVisible();
+  await panel.getByRole('button', { name: 'Connect this browser' }).click();
+  await expect(panel.getByRole('status')).toContainText('rejected the sync data');
+  await worker.evaluate(() => {
+    chrome.runtime.sendNativeMessage = async () => {
+      throw Error('Specified native messaging host not found. sensitive detail');
+    };
+  });
+  await panel.getByRole('button', { name: 'Connect this browser' }).click();
+  await expect(panel.getByRole('status')).toContainText('keychain:install');
+  await expect(panel).not.toContainText('sensitive detail');
+});
