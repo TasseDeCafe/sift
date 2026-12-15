@@ -42,11 +42,22 @@ After the final slot, the current selection stays readable and subsequent feed v
 
 ### Optional Claude Haiku
 
-The default is **Keywords only**. To enable the paid classifier on either browser, open **Filters and limits**, find **Reading preferences**, select **Claude Haiku 5.5**, and enter your [Anthropic API key](https://platform.claude.com/settings/keys) and reading preferences. Save and grant the optional browser permission. Only enable this if you are comfortable sending excerpts to Anthropic, including text from signed-in or restricted feeds.
+The default is **Keywords only**. To enable the paid classifier, open **Filters and limits → Reading preferences** and select **Claude Haiku 5.5**. Enter your preferences and choose how to store your [Anthropic API key](https://platform.claude.com/settings/keys).
 
-The extension sends up to eight excerpts per request to the [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create), using the [Haiku 5.5 model](https://platform.claude.com/docs/en/models/haiku-5-5/overview). Excerpts can contain names, article domains, links and other personal information. The written preferences go with each request. The API key is used for authentication. There is no Sift server. Direct messages, Instagram, review history, browser cookies, images and full page HTML are excluded. Your API plan, provider terms and [pricing](https://platform.claude.com/docs/en/about-claude/pricing) apply. The post allowance limits what you see. More posts may be evaluated and billed to find those matches.
+- **This browser session** keeps the key in [browser session storage](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/storage/session). Enter it again after restarting or reloading. The extension requests access to the Anthropic API. **Forget key and disconnect** clears this browser’s key.
+- **macOS Keychain** uses a separate helper shared by Google Chrome, Firefox and Firefox Developer Edition on the same Mac user account. The extension requests Native Messaging permission. The native helper collects the key in a secure password field and sends requests to Anthropic. It returns decisions and status information to the extension. The key stays out of the browser. Each browser still has its own post allowance, settings, consent and review history.
 
-Keys stay in [browser session storage](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/storage/session). Re-enter the key in each browser after restarting it. Choose **Forget key and disconnect** to revoke access, or switch back to keywords and save. Sift uses keyword filtering if the key, permission or service is unavailable. The extension cannot guarantee that a model will correctly distinguish reliable reporting from hype. Avoid putting secrets in preference text.
+**What leaves your Mac** — Haiku receives your written preferences and up to eight excerpts per request. Excerpts can contain names, article domains, links and other personal information from signed-in or restricted feeds. The API key authenticates requests. There is no Sift server. Direct messages, Instagram, review history, browser cookies, images and full page HTML are excluded. Your API plan, provider terms and [pricing](https://platform.claude.com/docs/en/about-claude/pricing) apply. The post allowance limits what you see. More posts may be evaluated and billed to find those matches. Keyword rules take over if the key, permission, helper or service is unavailable.
+
+#### Set up Keychain
+
+1. Install the Xcode command line tools if needed. From the project root, run `pnpm build:both` and then `pnpm keychain:install` once. The installer uses your macOS account and needs no administrator privileges. It registers the Chrome ID derived from the local build path and the Firefox ID in the manifest.
+2. Reload Sift in the browser after updating its build. In **Reading preferences**, choose **Claude Haiku 5.5 → API key storage → macOS Keychain** and click **Save and connect Keychain**. Approve the browser permission, then enter your key in the native Mac dialog. An earlier session key is never copied automatically.
+3. Enable Keychain in the other browser the same way. An existing item is reused. **Replace key** affects both browsers. **Disconnect this browser** removes that browser’s access. **Delete from Keychain** asks for confirmation and removes the shared local item. To revoke the actual API key, use Anthropic’s dashboard.
+
+The helper lives in `~/Library/Application Support/Sift` and runs only on demand. The browser registrations are named `app.sift.keychain.json` in the user-level [Chrome](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) and [Firefox](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_manifests) native messaging directories. If you move the checkout, rerun the installer. To register a store version, supply the Chrome ID as `pnpm keychain:install <extension-id>`. This replaces the local Chrome registration. Firefox uses the same fixed add-on ID.
+
+Run `pnpm keychain:uninstall` to remove Sift’s helper and its registrations. This leaves the Keychain item intact. To remove the item too, use Sift’s delete control first or find **Sift — Anthropic API key** in Keychain Access.
 
 ### Privacy and limits
 
@@ -57,12 +68,14 @@ This is a desktop web extension. Feed markup varies with website experiments, la
 ## Development
 
 - `pnpm dev` or `pnpm dev:firefox` starts WXT development mode.
+- `pnpm build:both` rebuilds the two local extensions in place. `pnpm zip` and `pnpm zip:firefox` produce generic production packages in separate output directories.
+- `pnpm test:keychain` uses a disposable Keychain item across two processes on macOS, then deletes it. After installing the helper and building both targets, `pnpm test:keychain:browsers` checks the native connection in fresh browser profiles. These tests make no Anthropic requests.
 - `pnpm check` generates WXT types and checks TypeScript.
 - `pnpm test` exercises the policy, URL routing, history and model response validation.
 - `pnpm exec playwright install chromium` sets up the Chromium test browser if needed. `pnpm test:e2e` builds the real Chrome extension and runs local website fixtures in a temporary profile.
 - `pnpm build:firefox && node scripts/firefox-smoke.mjs` temporarily installs the build into a fresh Firefox profile and checks the public Hacker News site. Set `FIREFOX_BIN` to a custom executable if needed. The test requires internet access.
 - `pnpm format` formats source files. `node scripts/icons.mjs` regenerates PNGs from the vector mark.
 
-For a personal build you can put a partial settings object in `preferences.local.json` at the project root. See `Settings` in [lib/policy.ts](lib/policy.ts). It is ignored by Git but **compiled into your local extension**. Use only non-secret preferences. Rebuild and use **Restore starting preferences** then **Save changes** to apply new defaults to a previously configured profile. Only distribute builds made from a clean checkout without this file.
+For a personal build you can put a partial settings object in `preferences.local.json` at the project root. See `Settings` in [lib/policy.ts](lib/policy.ts). It is ignored by Git but **compiled into your local extension**. Use only non-secret preferences. Rebuild and use **Restore starting preferences** then **Save changes** to apply new defaults to a previously configured profile. Packaging excludes this file from the source ZIP and compiled defaults. Always verify distribution artifacts in a clean checkout.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for a map of the code and testing guidance.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for a map of the code, testing guidance and update notes.

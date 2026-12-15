@@ -322,6 +322,125 @@ test('Instagram login stays open, and full feeds stay out of filter review', asy
   ).toBeUndefined();
 });
 
+test('Keychain setup is opt-in and cancelled setup preserves existing filtering', async () => {
+  await reset({ include: 'oranges' });
+  await options.reload();
+  await options.getByLabel('Filter with').selectOption('haiku');
+  await options.getByLabel('API key storage').selectOption('keychain');
+  await options.getByLabel('What is worth reading?').fill('Keep original analysis');
+  await expect(options.locator('input[type="password"]')).toHaveCount(0);
+  await options.evaluate(() => {
+    chrome.permissions.request = async () => false;
+    chrome.runtime.sendNativeMessage = async () => {
+      throw Error('Unexpected request');
+    };
+  });
+  await options.getByRole('button', { name: 'Save and connect Keychain' }).click();
+  await expect(options.getByRole('alert')).toContainText('Permission declined');
+  await options.evaluate(() => {
+    chrome.permissions.request = async () => true;
+    chrome.permissions.remove = async () => true;
+    chrome.runtime.sendNativeMessage = async () => ({ error: 'cancelled' });
+  });
+  await options.getByRole('button', { name: 'Save and connect Keychain' }).click();
+  await expect(options.getByRole('alert')).toContainText('cancelled');
+  expect(
+    await options.evaluate(
+      async () => ((await chrome.storage.local.get('settings')).settings as Settings).engine,
+    ),
+  ).toBe('keywords');
+  await options.getByText('Discard', { exact: true }).click();
+});
+
+test('Keychain mode survives lost session data and forwards only classification inputs', async () => {
+  await reset({ include: 'oranges', exclude: 'ignored' });
+  await options.reload();
+  await options.evaluate(async () => {
+    await chrome.storage.session.set({ haikuKey: 'temporary-old-value' });
+    chrome.permissions.request = async (p) =>
+      p.permissions?.[0] === 'nativeMessaging' && !p.origins?.length;
+    chrome.permissions.contains = async () => true;
+    chrome.permissions.remove = async () => true;
+    let stored = false;
+    chrome.runtime.sendNativeMessage = async (host, m) => {
+      const action = (m as { operation: string }).operation;
+      if (
+        host !== 'app.sift.keychain' ||
+        !['setup', 'status', 'replace', 'delete'].includes(action)
+      )
+        throw Error('Unexpected host operation');
+      if (action !== 'status') stored = action !== 'delete';
+      return { present: stored };
+    };
+  });
+  await options.getByLabel('Filter with').selectOption('haiku');
+  await options.getByLabel('API key storage').selectOption('keychain');
+  await options.getByLabel('What is worth reading?').fill('Keep original analysis');
+  await options.getByRole('button', { name: 'Save and connect Keychain' }).click();
+  await expect(options.getByText('Saved', { exact: true })).toBeVisible();
+  expect(
+    await options.evaluate(async () => (await chrome.storage.session.get('haikuKey')).haikuKey),
+  ).toBeUndefined();
+  expect(
+    await options.evaluate(async () => JSON.stringify(await chrome.storage.local.get(null))),
+  ).not.toContain('temporary-old-value');
+  await options.evaluate(async () => chrome.storage.session.clear());
+  await expect(options.getByText(/A key is saved in this Mac/)).toBeVisible();
+  const worker = context.serviceWorkers()[0]!;
+  await worker.evaluate(() => {
+    chrome.permissions.contains = async (p) => p.permissions?.[0] === 'nativeMessaging';
+    chrome.runtime.sendNativeMessage = async (host, m) => {
+      const msg = m as { operation: string; texts: string[]; system: string };
+      if (
+        host !== 'app.sift.keychain' ||
+        msg.operation !== 'classify' ||
+        Object.keys(msg).sort().join(',') !== 'operation,system,texts' ||
+        !msg.system.includes('Keep original analysis') ||
+        msg.texts.some((t) => t.includes('ignored'))
+      )
+        throw Error('Unexpected payload');
+      return { decisions: msg.texts.map((t) => (t === 'Beyond keywords' ? 'keep' : 'thin')) };
+    };
+    globalThis.fetch = async () => {
+      throw Error('Must not call Anthropic from the extension');
+    };
+  });
+  const page = await pageAt(
+    'https://x.com/home',
+    '<main>' +
+      tweet(871, 'Beyond keywords') +
+      tweet(872, 'Oranges') +
+      tweet(873, 'ignored') +
+      '</main>',
+  );
+  await expect(page.locator('article').first()).toHaveAttribute('data-sift-post', 'show');
+  await expect(page.locator('article').last()).toHaveAttribute('data-sift-post', 'hide');
+  await expect(page.locator('article').nth(1)).toHaveAttribute('data-sift-post', 'hide');
+  await page.close();
+  await worker.evaluate(() => {
+    chrome.runtime.sendNativeMessage = async () => {
+      throw Error('Unavailable');
+    };
+  });
+  const fallback = await pageAt(
+    'https://x.com/home',
+    '<main>' + tweet(874, 'More oranges') + tweet(875, 'Something else') + '</main>',
+  );
+  await expect(fallback.locator('html')).toHaveAttribute('data-sift-fallback', 'true');
+  await expect(fallback.locator('article').first()).toHaveAttribute('data-sift-post', 'show');
+  await expect(fallback.locator('article').last()).toHaveAttribute('data-sift-post', 'hide');
+  await fallback.close();
+  await options.bringToFront();
+  await expect(options.getByRole('alert')).toContainText('Mac helper');
+  await options.getByText('Replace key…').click();
+  await expect(options.getByRole('alert')).toHaveCount(0);
+  await options.getByText('Disconnect this browser').click();
+  await expect(options.getByText('Save and connect Keychain')).toBeVisible();
+  await options.getByText('Save and connect Keychain').click();
+  await options.getByText('Delete from Keychain…').click();
+  await expect(options.getByText('Save and connect Keychain')).toBeVisible();
+});
+
 test('optional cloud filtering uses a session key, handles reasons, skips muted posts and can disconnect', async () => {
   await reset({ include: 'oranges', exclude: 'ignored' });
   await options.reload();

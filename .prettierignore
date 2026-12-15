@@ -9,3 +9,4 @@ playwright-report
 pnpm-lock.yaml
 build
 preferences.local.json
+.wxt-native/

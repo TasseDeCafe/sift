@@ -6,7 +6,8 @@ import { names, sites } from '../../lib/sites';
 import { availability, prepareModel } from '../../lib/model';
 import { makeFilter, matchingTerm, type Settings } from '../../lib/policy';
 import { reasons } from '../../lib/review';
-import { cloudPermissions, cloudState } from '../../lib/connection';
+import { Credentials, useCredentials } from './Credentials';
+import { KeychainError } from '../../lib/keychain';
 import { initial } from '../../lib/storage';
 import { Wordmark, SiteIcon, Summary, ModeSelect, useSnapshot } from '../../ui/common';
 import { ReviewPanel } from './Review';
@@ -69,19 +70,13 @@ function Amount({
 function Model({
   settings,
   patch,
-  apiKey,
-  setApiKey,
-  connected,
-  problem,
-  forget,
+  credentials,
+  saving,
 }: {
   settings: Settings;
   patch: (s: Partial<Settings>) => void;
-  apiKey: string;
-  setApiKey: (key: string) => void;
-  connected: boolean;
-  problem?: string;
-  forget: () => void;
+  credentials: ReturnType<typeof useCredentials>;
+  saving: boolean;
 }) {
   const [state, setState] = useState<Availability>();
   const [busy, setBusy] = useState('');
@@ -125,42 +120,11 @@ function Model({
         </select>
       </div>
       {settings.engine === 'haiku' && (
-        <div className="cloud">
-          <strong>Send selected feed text to Anthropic</strong>
-          <p>
-            Saving in Haiku mode sends your written preferences and feed excerpts, which can include
-            names and links, to Anthropic for classification. API usage is billed to your account.
-            Direct messages, review history and Instagram are excluded.
-          </p>
-          <label className="field">
-            Anthropic API key
-            <input
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder={
-                connected
-                  ? 'Session key set. Enter a new key to replace it.'
-                  : 'Paste your key for this browser session'
-              }
-            />
-          </label>
-          <p>
-            {connected ? 'Session key saved.' : 'Without a key, keyword filters apply.'} The key is
-            cleared when you restart the browser. Sift sends it only to Anthropic.{' '}
-            <a target="_blank" rel="noreferrer" href="https://platform.claude.com/settings/keys">
-              Manage keys
-            </a>
-          </p>
-          {problem && <p className="error">{problem} Using keywords.</p>}
-          {connected && (
-            <button className="secondary" type="button" onClick={forget}>
-              Forget key and disconnect
-            </button>
-          )}
-        </div>
+        <Credentials
+          credentials={credentials}
+          saving={saving}
+          select={(keyStorage) => patch({ keyStorage })}
+        />
       )}
       {(state === 'downloadable' || state === 'downloading') && settings.engine !== 'haiku' && (
         <div className="actions">
@@ -214,21 +178,9 @@ function Options() {
       tester.current.querySelector('textarea')?.focus({ preventScroll: true });
     }
   }
-  const [apiKey, setApiKey] = useState('');
-  const [connection, setConnection] = useState<Awaited<ReturnType<typeof cloudState>>>({
-    connected: false,
-    problem: undefined,
-  });
-  useEffect(() => {
-    const sync = () =>
-      void cloudState()
-        .then(setConnection)
-        .catch(() => {});
-    sync();
-    browser.storage.session.onChanged.addListener(sync);
-    return () => browser.storage.session.onChanged.removeListener(sync);
-  }, []);
-  const dirty = Object.keys(changes).length > 0 || !!apiKey;
+  const settings = { ...initial, ...data?.settings, ...changes };
+  const credentials = useCredentials(settings);
+  const dirty = Object.keys(changes).length > 0 || !!credentials.apiKey;
   useEffect(() => {
     if (!dirty) return;
     function warn(e: BeforeUnloadEvent) {
@@ -240,18 +192,11 @@ function Options() {
   }, [dirty]);
   if (failed) return <p role="alert">Couldn’t open Sift settings. Reload to try again.</p>;
   if (!data) return null;
-  const settings = { ...data.settings, ...changes };
+  const saved = data.settings;
   const patch = (delta: Partial<Settings>) => {
     setChanges((previous) => ({ ...previous, ...delta }));
     setStatus('');
   };
-  async function disconnect() {
-    await browser.storage.session.remove(['haikuKey', 'haikuError']);
-    setApiKey('');
-    await browser.storage.local.set({ revision: Date.now() });
-    await browser.permissions.remove(cloudPermissions);
-    setConnection({ connected: false, problem: undefined });
-  }
   async function save(e: FormEvent) {
     e.preventDefault();
     if (settings.engine !== 'keywords' && !settings.instructions.trim()) {
@@ -260,26 +205,15 @@ function Options() {
     }
     setSaving(true);
     try {
-      if (settings.engine === 'haiku' && (apiKey.trim() || connection.connected)) {
-        if (!(await browser.permissions.request(cloudPermissions))) {
-          setStatus('Permission declined. No settings changed.');
-          return;
-        }
-        if (apiKey.trim()) {
-          await browser.storage.session.set({ haikuKey: apiKey.trim() });
-          await browser.storage.session.remove('haikuError');
-          setApiKey('');
-        }
-      } else if (settings.engine !== 'haiku') {
-        if (connection.connected) await disconnect();
-        setApiKey('');
-      }
+      const submitter = (e.nativeEvent as SubmitEvent).submitter;
+      await credentials.prepare(settings, saved, submitter?.getAttribute('name') === 'connect');
       await browser.storage.local.set({ settings, revision: Date.now() });
       if (!settings.history) await browser.runtime.sendMessage({ type: 'clearReview' });
       setChanges({});
       setStatus('Saved');
-    } catch {
-      setStatus('Couldn’t save. Please retry.');
+    } catch (error) {
+      if (error instanceof KeychainError) credentials.setNotice(error.message);
+      setStatus('Couldn’t save. Check reading preferences.');
     } finally {
       setSaving(false);
     }
@@ -306,14 +240,18 @@ function Options() {
                 type="button"
                 onClick={() => {
                   setChanges({});
-                  setApiKey('');
+                  credentials.setApiKey('');
                   setStatus('');
                 }}
               >
                 Discard
               </button>
             )}
-            <button className="primary" type="submit" disabled={!dirty || saving}>
+            <button
+              className="primary"
+              type="submit"
+              disabled={!dirty || saving || credentials.busy}
+            >
               {saving ? 'Saving…' : 'Save changes'}
             </button>
           </div>
@@ -449,14 +387,7 @@ function Options() {
               </output>
             </details>
           </section>
-          <Model
-            settings={settings}
-            patch={patch}
-            apiKey={apiKey}
-            setApiKey={setApiKey}
-            {...connection}
-            forget={() => void disconnect()}
-          />
+          <Model settings={settings} patch={patch} credentials={credentials} saving={saving} />
           <section className="card">
             <h2>Filter review</h2>
             <Toggle

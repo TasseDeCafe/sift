@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { askHaiku, HaikuError, type Label } from './haiku';
+import { classifyWithKeychain, KeychainError } from './keychain';
 import { cloudPermissions } from './connection';
 import { dayKey, digest, remaining } from './policy';
 import { snapshot } from './storage';
@@ -7,8 +8,8 @@ import type { Metered } from './sites';
 
 const cache = new Map<string, Label>();
 
-// Only the background context makes network requests. Neither the key nor the raw
-// response is ever returned to a feed tab. Validate stored consent on every batch.
+// The background checks consent for each batch, then uses the selected transport.
+// Neither credentials nor raw responses are ever returned to a feed tab.
 export async function cloudBatch(site: Metered, texts: string[]) {
   const { settings, ledger } = await snapshot();
   if (
@@ -23,21 +24,24 @@ export async function cloudBatch(site: Metered, texts: string[]) {
   )
     return null;
   const session = browser.storage.session;
-  const { haikuKey } = await session.get('haikuKey');
-  if (
-    typeof haikuKey !== 'string' ||
-    !haikuKey ||
-    !(await browser.permissions.contains(cloudPermissions))
-  )
-    return null;
+  const storage = settings.keyStorage ?? 'session';
+  if (!(await browser.permissions.contains(cloudPermissions(storage)))) return null;
+  let sessionKey: string | undefined;
+  if (storage !== 'keychain') {
+    const { haikuKey } = await session.get('haikuKey');
+    if (typeof haikuKey !== 'string' || !haikuKey) return null;
+    sessionKey = haikuKey;
+  }
   try {
     const keys = await Promise.all(
-      texts.map((text) => digest(JSON.stringify([dayKey(), settings.instructions, text]))),
+      texts.map((text) => digest(JSON.stringify([dayKey(), storage, settings.instructions, text]))),
     );
     const previous = keys.map((key) => cache.get(key));
     const unknown = texts.filter((_, i) => !previous[i]);
     if (!unknown.length) return previous;
-    const fresh = await askHaiku(unknown, settings.instructions, haikuKey);
+    const fresh = sessionKey
+      ? await askHaiku(unknown, settings.instructions, sessionKey)
+      : await classifyWithKeychain(unknown, settings.instructions);
     await session.remove('haikuError');
     let next = 0;
     return keys.map((key, i) => {
@@ -48,9 +52,11 @@ export async function cloudBatch(site: Metered, texts: string[]) {
     });
   } catch (error) {
     const problem =
-      error instanceof HaikuError
-        ? 'Anthropic returned HTTP ' + error.status + '. Check your API access and credits.'
-        : 'No usable response from Haiku. Check your connection or try again later.';
+      error instanceof KeychainError
+        ? error.message
+        : error instanceof HaikuError
+          ? 'Anthropic returned HTTP ' + error.status + '. Check your API access and credits.'
+          : 'No usable response from Haiku. Check your connection or try again later.';
     await session.set({ haikuError: problem });
     return null;
   }

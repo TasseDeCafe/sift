@@ -1,7 +1,9 @@
 import type { Metered, Site } from './sites.ts';
 
 export type Mode = 'limit' | 'block' | 'off';
+export type KeyStorage = 'session' | 'keychain';
 export type Settings = {
+  keyStorage?: KeyStorage;
   modes: Record<Site, Mode>;
   limit: number;
   separate: boolean;

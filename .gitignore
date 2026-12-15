@@ -11,3 +11,4 @@ preferences.local.json
 web-ext-artifacts
 *.zip
 *.xpi
+.wxt-native/

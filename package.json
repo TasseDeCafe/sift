@@ -2,7 +2,7 @@
   "name": "sift",
   "description": "Set a daily limit, filter your feeds and keep shared links open.",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "packageManager": "pnpm@12.4.1",
   "scripts": {
@@ -17,7 +17,12 @@
     "test:e2e": "pnpm build && playwright test",
     "format": "prettier --write .",
     "test:firefox": "pnpm build:firefox && node scripts/firefox-smoke.mjs",
-    "icons": "node scripts/icons.mjs"
+    "icons": "node scripts/icons.mjs",
+    "keychain:install": "node scripts/keychain.mjs install",
+    "keychain:uninstall": "node scripts/keychain.mjs uninstall",
+    "test:keychain": "node scripts/keychain.mjs test",
+    "test:keychain:browsers": "node scripts/chrome-keychain-smoke.mjs && node scripts/firefox-smoke.mjs --keychain",
+    "build:both": "pnpm build && pnpm build:firefox"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",

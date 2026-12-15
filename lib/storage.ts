@@ -1,11 +1,13 @@
 import { browser } from 'wxt/browser';
 import { defaults, today, type Ledger, type Settings } from './policy';
 
-// Local builds may have private starting preferences. Never include these in a public release.
-const profiles = import.meta.glob<Partial<Settings>>('../preferences.local.json', {
-  eager: true,
-  import: 'default',
-});
+// Source ZIP exclusions alone do not protect values in compiled JS.
+const profiles = import.meta.env.SIFT_RELEASE
+  ? {}
+  : import.meta.glob<Partial<Settings>>('../preferences.local.json', {
+      eager: true,
+      import: 'default',
+    });
 export const initial: Settings = { ...defaults, ...Object.values(profiles)[0] };
 
 export async function snapshot() {

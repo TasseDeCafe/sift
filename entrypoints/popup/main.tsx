@@ -14,7 +14,7 @@ function Popup() {
   const [fallback, setFallback] = useState(false);
   useEffect(() => {
     if (data?.settings.engine === 'haiku') {
-      void cloudState()
+      void cloudState(data.settings.keyStorage)
         .then((state) => setFallback(!state.connected || !!state.problem))
         .catch(() => setFallback(true));
     } else setFallback(false);

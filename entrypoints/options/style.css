@@ -340,3 +340,23 @@ output {
   color: var(--green);
   font-weight: 600;
 }
+.cloud .actions {
+  margin: 10px 0;
+  gap: 8px;
+  align-items: center;
+}
+.cloud .actions button {
+  font-size: 13px;
+  margin-top: 0;
+}
+.cloud .delete-key {
+  color: #8d3c23;
+}
+.cloud .budget {
+  border-bottom-color: #ebddbe;
+  margin-bottom: 12px;
+}
+.cloud p.error {
+  color: #993c20;
+  font-weight: 550;
+}

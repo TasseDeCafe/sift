@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, rm, cp, readFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -9,13 +9,56 @@ const exe =
   process.env.FIREFOX_BIN ??
   (process.platform === 'darwin' ? '/Applications/Firefox.app/Contents/MacOS/firefox' : 'firefox');
 const profile = await mkdtemp(join(tmpdir(), 'sift-ff-'));
-const uuid = crypto.randomUUID();
-const uuids = JSON.stringify({ 'sift@local.invalid': uuid });
+const checkKeychain = process.argv.includes('--keychain');
+// Test a copy. Let Firefox open its own extension page so the test doesn't
+// rely on a preset UUID or WebDriver access to privileged extension pages.
+const extension = join(profile, 'test-extension');
+await cp(resolve('build/firefox-mv2'), extension, { recursive: true });
+const manifestFile = join(extension, 'manifest.json');
+const manifest = JSON.parse(await readFile(manifestFile, 'utf8'));
+if (checkKeychain) {
+  manifest.permissions.push('nativeMessaging');
+  manifest.optional_permissions = manifest.optional_permissions.filter(
+    (p) => p !== 'nativeMessaging',
+  );
+}
+manifest.background.scripts.push('smoke-start.js');
+await writeFile(manifestFile, JSON.stringify(manifest));
+await writeFile(join(extension, 'smoke-start.js'), 'browser.runtime.openOptionsPage();');
+const optionsFile = join(extension, 'options.html');
+await writeFile(
+  optionsFile,
+  (await readFile(optionsFile, 'utf8')).replace(
+    '</body>',
+    '<script src="smoke.js"></script></body>',
+  ),
+);
+await writeFile(
+  join(extension, 'smoke.js'),
+  `
+  window.addEventListener('load',async()=>{
+    try {
+      if(!document.querySelector('h1')){
+        await new Promise(resolve=>{
+          const observer=new MutationObserver(()=>{
+            if(document.querySelector('h1')) {observer.disconnect(); resolve()}
+          });
+          observer.observe(document.body,{childList:true,subtree:true});
+        });
+      }
+      if(document.querySelector('h1').textContent!=='Feed settings') throw Error();
+      if(${checkKeychain}){
+        const result=await browser.runtime.sendNativeMessage('app.sift.keychain',{operation:'status'});
+        if(typeof result.present!=='boolean') {location.hash='helper-error';return}
+      }
+      location.hash='ready';
+    } catch {location.hash='failed'}
+  });
+`,
+);
 await writeFile(
   join(profile, 'user.js'),
-  'user_pref("extensions.webextensions.uuids", ' +
-    JSON.stringify(uuids) +
-    ');\nuser_pref("browser.shell.checkDefaultBrowser",false);\n',
+  'user_pref("browser.shell.checkDefaultBrowser",false);\n',
 );
 const proc = spawn(
   exe,
@@ -51,19 +94,27 @@ try {
   }
   await send('session.new', { capabilities: { alwaysMatch: {} } });
   const addon = await send('webExtension.install', {
-    extensionData: { type: 'path', path: resolve('build/firefox-mv2') },
+    extensionData: { type: 'path', path: extension },
   });
   assert.equal(addon.extension, 'sift@local.invalid');
   console.log('Firefox installed the temporary build.');
+  let status;
+  for (let i = 0; i < 80 && !status; i++) {
+    const { contexts } = await send('browsingContext.getTree', { maxDepth: 0 });
+    const options = contexts.find(
+      (t) => t.url.startsWith('moz-extension://') && t.url.includes('/options.html#'),
+    );
+    status = options?.url.split('#')[1];
+    if (!status) await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.equal(status, 'ready', 'Firefox options smoke check returned ' + status);
+  console.log('Options page rendered.');
+  if (checkKeychain) console.log('Firefox reached the installed Keychain helper.');
   const { context } = await send('browsingContext.create', { type: 'tab' });
   const navigate = (url) => send('browsingContext.navigate', { context, url, wait: 'complete' });
   const evaluate = async (expression) =>
     (await send('script.evaluate', { target: { context }, expression, awaitPromise: true })).result
       ?.value;
-  await navigate('moz-extension://' + uuid + '/options.html');
-  await evaluate('new Promise(resolve=>setTimeout(resolve,300))');
-  assert.equal(await evaluate('document.querySelector("h1")?.textContent'), 'Feed settings');
-  console.log('Options page rendered.');
   await navigate('https://news.ycombinator.com/');
   await evaluate('new Promise(resolve=>setTimeout(resolve,2000))');
   const count = await evaluate(
