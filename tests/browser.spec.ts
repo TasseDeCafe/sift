@@ -130,6 +130,104 @@ test('a shared daily limit survives refresh and keeps HN metadata paired', async
   await x.close();
 });
 
+// X's current web client uses a labelled wrapper inside an absolutely positioned row.
+// Generated IDs do not identify the post and can be reused by the next render.
+function xRow(index: number, id: number, text: string, attachment = '') {
+  const prefix = 'label-' + index;
+  return `<li data-index="${index}" style="position:absolute;top:0;transform:translateY(${index * 90}px);width:100%">
+    <div role="article" data-navigation-stop tabindex="0" data-href="/writer/status/${id}" aria-labelledby="${prefix}-promoted ${prefix}-author ${prefix}-time ${prefix}-text ${prefix}-attachments ${prefix}-counts">
+      <a aria-hidden="true" href="/writer/status/${id}"></a>
+      <article role="none">
+        <span id="${prefix}-author">Writer</span><a id="${prefix}-time" href="/writer/status/${id}">5m</a>
+        <div dir="auto" lang="en"><span id="${prefix}-text">${text}</span></div>
+        <div id="${prefix}-attachments">${attachment}</div><span id="${prefix}-counts">100 likes</span>
+      </article>
+    </div></li>`;
+}
+
+test('X Home filters labelled virtual rows and restores them on a direct post or chat', async () => {
+  await reset({ include: 'oranges', exclude: 'ignored' });
+  const page = await pageAt(
+    'https://x.com/home',
+    '<main><ul style="position:relative;height:1000px">' +
+      xRow(0, 123, 'Ignored oranges') +
+      xRow(1, 124, 'Fresh oranges', tweet(125, 'Ignored quote')) +
+      xRow(2, 126, 'Apples') +
+      '</ul><div role="dialog">' +
+      xRow(3, 127, 'ignored dialog') +
+      '</div></main>',
+  );
+  const cards = page.locator('main ul li > [role="article"]');
+  await expect(cards.first()).toHaveAttribute('data-sift-post', 'hide');
+  await expect(cards.nth(1)).toHaveAttribute('data-sift-post', 'show');
+  await expect(cards.nth(1).locator('article[data-testid=tweet]')).toBeVisible();
+  await expect(cards.nth(2)).toHaveAttribute('data-sift-post', 'hide');
+  await expect(page.locator('li[data-index="0"]')).toHaveCSS('height', '1px');
+  await expect(page.locator('[role="dialog"] [role="article"]')).toBeVisible();
+  await expect(page.locator('[data-sift-post]')).toHaveCount(3);
+  await expect
+    .poll(() =>
+      options.evaluate(async () => {
+        const { review } = await chrome.storage.local.get('review');
+        return (
+          review as { items: { reason: string; url: string; text: string }[] } | undefined
+        )?.items.map(({ reason, url, text }) => [reason, url, text]);
+      }),
+    )
+    .toEqual([
+      ['muted', 'https://x.com/i/status/123', 'Writer Ignored oranges'],
+      ['off-topic', 'https://x.com/i/status/126', 'Writer Apples'],
+    ]);
+  for (const path of ['/writer/status/123', '/i/chat/1', '/messages/1']) {
+    await page.evaluate((url) => history.pushState(null, '', url), path);
+    await expect(cards.first()).toBeVisible();
+    await expect(page.locator('[data-sift-post]')).toHaveCount(0);
+  }
+  await page.evaluate(() => history.pushState(null, '', '/home'));
+  await expect(cards.first()).toHaveAttribute('data-sift-post', 'hide');
+  await expect(cards.nth(1)).toHaveAttribute('data-sift-post', 'show');
+  expect(
+    await options.evaluate(
+      async () =>
+        ((await chrome.storage.local.get('ledger')).ledger as { seen: unknown[] }).seen.length,
+    ),
+  ).toBe(1);
+  await page.close();
+});
+
+test('X only skips actual promoted labels and rechecks recycled cards before counting', async () => {
+  await reset({ limit: 2 });
+  const ad = xRow(0, 400, 'Fresh oranges').replace(
+    '<article role="none">',
+    '<article role="none"><a id="label-0-promoted">Anuncio</a>',
+  );
+  const page = await pageAt(
+    'https://x.com/home',
+    '<main><ul>' + ad + xRow(1, 401, 'Regular oranges') + '</ul></main>',
+  );
+  const card = page.locator('li[data-index="0"] > [role="article"]');
+  await expect(card).toHaveAttribute('data-sift-post', 'hide');
+  await expect(page.locator('li[data-index="1"] > [role="article"]')).toHaveAttribute(
+    'data-sift-post',
+    'show',
+  );
+  await expect
+    .poll(() =>
+      options.evaluate(async () => {
+        const { review } = await chrome.storage.local.get('review');
+        return (review as { items: { reason: string }[] } | undefined)?.items[0]?.reason;
+      }),
+    )
+    .toBe('promoted');
+  await card.evaluate((el) => {
+    el.setAttribute('data-href', '/writer/status/402');
+    el.querySelector('[id$="-promoted"]')?.remove();
+  });
+  await expect(card).toHaveAttribute('data-sift-post', 'show');
+  await expect(page.locator('html')).toHaveAttribute('data-sift-finished', 'end');
+  await page.close();
+});
+
 test('a recycled X card is checked again, and posts below the viewport do not spend a slot', async () => {
   await reset({ limit: 2, exclude: 'ignored' });
   const page = await pageAt(

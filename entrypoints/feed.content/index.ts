@@ -114,7 +114,18 @@ export default defineContentScript({
       childList: true,
       characterData: true,
       attributes: true,
-      attributeFilter: ['data-id', 'data-urn', 'post-title', 'permalink', 'href', 'id'],
+      attributeFilter: [
+        'data-id',
+        'data-urn',
+        'post-title',
+        'permalink',
+        'href',
+        'id',
+        'aria-labelledby',
+        'data-navigation-stop',
+        'data-href',
+        'role',
+      ],
     });
     sync();
     ctx.addEventListener(window, 'wxt:locationchange', () => ctx.setTimeout(() => sync(), 0));
@@ -134,9 +145,10 @@ export default defineContentScript({
     }
     browser.storage.onChanged.addListener(changed);
     ctx.onInvalidated(() => {
-      browser.storage.onChanged.removeListener(changed);
       mutations.disconnect();
       clear();
+      // Chrome can remove extension APIs before WXT signals an unpacked reload.
+      if (browser.runtime?.id) browser.storage?.onChanged.removeListener(changed);
     });
     void snapshot()
       .then((data) => {

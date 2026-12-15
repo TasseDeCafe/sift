@@ -2,14 +2,14 @@ import { canonicalLink } from './policy';
 import type { Metered } from './sites';
 
 export const selectors: Record<Metered, string> = {
-  x: '[data-testid="primaryColumn"] article[data-testid="tweet"], main article[data-testid="tweet"]',
+  x: ':is(main, [data-testid="primaryColumn"]) :is(article[data-testid="tweet"], li[data-index] > [role="article"], [role="article"][data-navigation-stop])',
   reddit: 'shreddit-post, #siteTable > .thing.link, [data-testid="post-container"]',
   hn: 'tr.athing[id]',
   linkedin:
     'main :is(.feed-shared-update-v2, [data-urn^="urn:li:activity:"], [data-view-name="feed-full-update"], [data-view-name="feed-update"], [data-id^="urn:li:activity:"], [data-testid="mainFeed"] > div[role="listitem"])',
 };
 
-export type Post = { key: string; text: string; link?: string };
+export type Post = { key: string; text: string; link?: string; promoted?: boolean };
 const clean = (raw?: string | null) => raw?.replace(/\s+/g, ' ').trim() ?? '';
 
 export function readPost(site: Metered, el: HTMLElement): Post | undefined {
@@ -26,6 +26,33 @@ export function readPost(site: Metered, el: HTMLElement): Post | undefined {
       url = href('.titleline > a, td.title > a');
       break;
     case 'x': {
+      // The new web client labels the outer card with generated IDs. Scope lookups
+      // to that card so a quoted post can't supply its ID, author or body.
+      if (el.matches('[role="article"]:not([data-testid="tweet"])')) {
+        const ids = attr('aria-labelledby').split(' ');
+        const field = (name: string) => {
+          const id = ids.find((value) => value.endsWith('-' + name));
+          return id ? el.querySelector<HTMLElement>('#' + CSS.escape(id)) : null;
+        };
+        const status =
+          attr('data-href') ||
+          href(':scope > a[href*="/status/"]') ||
+          field('time')?.getAttribute('href') ||
+          href('a[href*="/status/"]');
+        key = status.match(/\/status\/(\d+)/)?.[1] ?? '';
+        const author = clean(field('author')?.textContent);
+        const body = field('text') ?? el.querySelector('[dir="auto"][lang]');
+        text = clean([author, body?.textContent].join(' '));
+        url = body?.querySelector<HTMLAnchorElement>('a[href^="http"]')?.href ?? '';
+        // The label reference exists on every card. Only an ad renders the label itself.
+        if (!key && !text) return;
+        return {
+          key: key || text,
+          text: text.slice(0, 2000),
+          link: canonicalLink(url),
+          promoted: !!clean(field('promoted')?.textContent),
+        };
+      }
       const status = el.querySelector('time')?.closest('a')?.href || href('a[href*="/status/"]');
       key = status.match(/\/status\/(\d+)/)?.[1] ?? '';
       const author = content('[data-testid="User-Name"]').split('·')[0];

@@ -31,7 +31,7 @@ export function meter(
   const current = ({ el, post }: Target) => {
     if (!el.isConnected || records.get(el) !== post) return false;
     const live = readPost(site, el);
-    return live?.key === post.key && live.text === post.text;
+    return live?.key === post.key && live.text === post.text && live.promoted === post.promoted;
   };
   const state = (el: HTMLElement, value: State) => {
     el.dataset.siftPost = value;
@@ -84,7 +84,7 @@ export function meter(
   async function refine(batch: Target[]): Promise<Target[]> {
     const semantic = settings.engine !== 'keywords' && settings.instructions.trim() && !modelFailed;
     const possible = batch.filter(({ el, post }) => {
-      const reason = filter(post.text, !!semantic);
+      const reason = settings.quiet && post.promoted ? 'promoted' : filter(post.text, !!semantic);
       if (reason === 'keep') return true;
       hide(el, post, reason);
       return false;
@@ -201,7 +201,12 @@ export function meter(
         }
         continue;
       }
-      if (previous?.key === post.key && previous.text === post.text && previous.link === post.link)
+      if (
+        previous?.key === post.key &&
+        previous.text === post.text &&
+        previous.link === post.link &&
+        previous.promoted === post.promoted
+      )
         continue;
       records.set(el, post);
       if (finish) {

@@ -41,7 +41,11 @@ html[data-sift-finished]
 
 html[data-sift-limit='x']
   :is(main, [data-testid='primaryColumn'])
-  article[data-testid='tweet']:not([data-sift-post]),
+  :is(
+    article[data-testid='tweet'],
+    li[data-index] > [role='article'],
+    [role='article'][data-navigation-stop]
+  ):not([data-sift-post], [data-sift-post] *, [role='dialog'] *),
 html[data-sift-limit='reddit']
   :is(shreddit-post, #siteTable > .thing.link, [data-testid='post-container']):not(
     [data-sift-post]
@@ -67,10 +71,11 @@ html[data-sift-limit='hn'] tr[data-sift-post='wait'] + tr {
 html[data-sift-limit='x'] [data-testid='cellInnerDiv']:has([data-sift-post='hide']) {
   min-height: 1px !important;
 }
+html[data-sift-limit='x'] main li[data-index]:has(> [data-sift-post='hide']) {
+  height: 1px !important;
+  list-style: none !important;
+}
 
 html[data-sift-finished] #sift-notice {
   min-height: 65vh !important;
-}
-html[data-sift-limit] [role='dialog'] [data-testid='tweet']:not([data-sift-post]) {
-  visibility: visible !important;
 }

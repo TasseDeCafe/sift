@@ -2,6 +2,7 @@ import { dayKey } from './policy.ts';
 import type { Metered } from './sites.ts';
 
 export const reasons = {
+  promoted: 'Promoted post',
   muted: 'Muted phrase',
   'off-topic': 'No matching topic',
   bait: 'Engagement bait',
