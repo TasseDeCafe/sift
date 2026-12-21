@@ -1,7 +1,15 @@
 import './style.css';
 import { browser } from 'wxt/browser';
 import { feedFor, matches, type Site } from '../../lib/sites';
-import { defaults, dayKey, today, remaining, type Ledger, type Settings } from '../../lib/policy';
+import {
+  defaults,
+  dayKey,
+  redditCount,
+  today,
+  remaining,
+  type Ledger,
+  type Settings,
+} from '../../lib/policy';
 import { initial, snapshot, refreshShared } from '../../lib/storage';
 import { meter } from '../../lib/meter';
 import { mountNotice } from '../../lib/notice';
@@ -42,6 +50,7 @@ export default defineContentScript({
         ) {
           delete root.dataset.siftBlock;
           panel?.remove();
+          panel = undefined;
           return;
         }
         root.dataset.siftBlock = site;
@@ -96,7 +105,10 @@ export default defineContentScript({
           if (syncFailed || available() <= 0) {
             delete root.dataset.siftLimit;
             refresh = block(site, controller.signal, syncFailed ? 'sync' : 'end');
-          } else refresh = meter(site, rules, controller.signal, available, macVersion);
+          } else
+            refresh = meter(site, rules, controller.signal, available, macVersion, () =>
+              redditCount(ledger),
+            );
         }
       }
       refresh?.();
@@ -118,6 +130,9 @@ export default defineContentScript({
       attributes: true,
       attributeFilter: [
         'data-id',
+        'data-fullname',
+        'data-url',
+        'content-href',
         'data-urn',
         'post-title',
         'permalink',

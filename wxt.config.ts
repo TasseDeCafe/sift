@@ -15,7 +15,7 @@ export default defineConfig({
   manifest: ({ browser }) => ({
     name: 'Sift – Daily Feed Limits',
     homepage_url: 'https://github.com/TasseDeCafe/sift',
-    permissions: ['storage'],
+    permissions: ['storage', 'activeTab', 'contextMenus', 'alarms'],
     ...(browser === 'firefox'
       ? { optional_permissions: ['https://api.anthropic.com/*', 'nativeMessaging'] }
       : {

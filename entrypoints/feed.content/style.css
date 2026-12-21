@@ -6,7 +6,14 @@ html[data-sift-block='x']
     :has(input[type='password'])
   ),
 html[data-sift-block='reddit']
-  :is(shreddit-feed, #siteTable, [data-testid='post-container'], shreddit-post),
+  :is(
+    shreddit-feed,
+    #siteTable,
+    .sitetable.linklisting,
+    .NERPageMarker + *,
+    [data-testid='post-container'],
+    shreddit-post
+  ),
 html[data-sift-block='hn'] #bigbox > td > table,
 html[data-sift-block='linkedin'] :is(main, [role='main']),
 html[data-sift-quiet='x']
@@ -47,9 +54,11 @@ html[data-sift-limit='x']
     [role='article'][data-navigation-stop]
   ):not([data-sift-post], [data-sift-post] *, [role='dialog'] *),
 html[data-sift-limit='reddit']
-  :is(shreddit-post, #siteTable > .thing.link, [data-testid='post-container']):not(
-    [data-sift-post]
-  ),
+  :is(
+    shreddit-post,
+    :is(#siteTable, .sitetable.linklisting, .NERPageMarker + *) .thing.link,
+    [data-testid='post-container']
+  ):not([data-sift-post], [data-sift-post] *),
 html[data-sift-limit='hn'] tr.athing[id]:not([data-sift-post]),
 html[data-sift-limit='hn'] tr.athing[id]:not([data-sift-post]) + tr,
 html[data-sift-limit='linkedin']
@@ -76,6 +85,22 @@ html[data-sift-limit='x'] main li[data-index]:has(> [data-sift-post='hide']) {
   list-style: none !important;
 }
 
-html[data-sift-finished] #sift-notice {
+/* The RES loader observes its own visibility. Hide it together with both
+   navigation paths as soon as the listing stops, including late insertions. */
+html:is([data-sift-block='reddit'], [data-sift-limit='reddit'][data-sift-finished])
+  :is(
+    .neverEndingReddit,
+    #progressIndicator,
+    #NERStaticLink,
+    .NERPageMarker,
+    .nav-buttons,
+    .nextprev,
+    faceplate-partial[src*='after=']
+  ),
+html[data-sift-limit='reddit'][data-sift-finished] [data-sift-post='wait'] {
+  display: none !important;
+}
+
+html[data-sift-finished]:not([data-sift-finished='pause']) #sift-notice {
   min-height: 65vh !important;
 }

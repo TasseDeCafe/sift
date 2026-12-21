@@ -110,6 +110,10 @@ dialog {
   flex-wrap: wrap;
   border-bottom: 1px solid var(--line);
 }
+.reddit-batch {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
 .budget select,
 .amount,
 textarea {

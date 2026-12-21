@@ -4,7 +4,7 @@ import { browser } from 'wxt/browser';
 import { Check, LockKeyhole, Sparkles } from 'lucide-react';
 import { names, sites } from '../../lib/sites';
 import { availability, prepareModel } from '../../lib/model';
-import { makeFilter, matchingTerm, type Settings } from '../../lib/policy';
+import { defaults, makeFilter, matchingTerm, type Settings } from '../../lib/policy';
 import { reasons } from '../../lib/review';
 import { Credentials, useCredentials } from './Credentials';
 import { KeychainError } from '../../lib/keychain';
@@ -332,6 +332,27 @@ function Options() {
                 />
               </div>
             ))}
+            {settings.modes.reddit === 'limit' && (
+              <div className="row budget reddit-batch">
+                <label htmlFor="reddit-batch">Pause Reddit after</label>
+                <select
+                  id="reddit-batch"
+                  value={settings.redditBatch ?? defaults.redditBatch}
+                  onChange={(e) => patch({ redditBatch: Number(e.target.value) })}
+                >
+                  {[1, 2, 3, 5, 10].map((n) => (
+                    <option key={n} value={n}>
+                      {n} new {n === 1 ? 'post' : 'posts'}
+                    </option>
+                  ))}
+                  <option value={0}>No pauses</option>
+                </select>
+                <p>
+                  Choose when to show the next group. This applies in this browser and never
+                  increases your daily limit.
+                </p>
+              </div>
+            )}
             <p className="note">
               Filtered feeds use your rules and limit. Blocked feeds stay hidden. Original feeds are
               untouched.

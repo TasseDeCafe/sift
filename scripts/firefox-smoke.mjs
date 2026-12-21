@@ -57,11 +57,21 @@ await writeFile(
       if(document.querySelector('h1').textContent!=='Feed settings') throw Error();
       if(${!!syncTest}){
         const send=message=>browser.runtime.sendMessage(message);
+        await send({type:'reading',edit:{action:'add',items:[{url:'https://example.org/local',title:'Firefox article'}]}});
         if(!await send({type:'join'})){location.hash='join-failed';return}
         const {settings,ledger}=await browser.storage.local.get(['settings','ledger']);
         if(settings.limit!==11 || settings.exclude!=='synthetic mute' || ledger.seen.length!==1){
           location.hash='import-failed';return
         }
+        for(let i=0;i<30 && await browser.browserAction.getBadgeText({})!=='10';i++){
+          await new Promise(resolve=>setTimeout(resolve,50));
+        }
+        if(await browser.browserAction.getBadgeText({})!=='10'){location.hash='badge-failed';return}
+        const {readingList}=await browser.storage.local.get('readingList');
+        if(readingList?.length!==2 || !readingList.some(a=>a.note==='One note')){
+          location.hash='reading-import-failed';return
+        }
+        await send({type:'reading',edit:{action:'read',url:'https://example.org/shared'}});
         const history=await send({type:'review'});
         if(history?.items?.length!==1 || history.items[0].reason!=='muted'){location.hash='review-failed';return}
         if(!await send({type:'clearReview'}) ||

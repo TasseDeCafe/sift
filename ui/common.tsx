@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { browser } from 'wxt/browser';
-import { names, sites, type Site } from '../lib/sites';
-import { type Ledger, type Mode, type Settings } from '../lib/policy';
+import { names, type Site } from '../lib/sites';
+import { allowance, type Ledger, type Mode, type Settings } from '../lib/policy';
 import { snapshot, refreshShared } from '../lib/storage';
 import './common.css';
 
@@ -157,28 +157,13 @@ export function Landscape() {
 }
 
 export function Summary({ settings, ledger }: { settings: Settings; ledger: Ledger }) {
-  let total = settings.limit,
-    used = ledger.seen.length;
-  const limited = sites.filter((site) => site !== 'instagram' && settings.modes[site] === 'limit');
-  if (settings.separate) {
-    total = 0;
-    used = 0;
-    for (const site of limited) {
-      if (site === 'instagram') continue;
-      total += settings.limits[site];
-      used += Math.min(
-        settings.limits[site],
-        ledger.seen.filter((entry) => entry.site === site).length,
-      );
-    }
-  }
-  const left = Math.max(0, total - used);
+  const { total, left } = allowance(settings, ledger);
   return (
     <section className="summary">
       <Landscape />
       <div className="stats">
         <div className="eyebrow">Daily allowance</div>
-        {limited.length ? (
+        {total ? (
           <>
             <div className="number">
               {left}

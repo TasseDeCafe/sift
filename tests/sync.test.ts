@@ -224,3 +224,53 @@ macTest(
     assert.equal(calls, 3);
   },
 );
+
+macTest(
+  'reading list survives midnight, isolates rule versions and detects concurrent writes',
+  async () => {
+    const chrome = client('articles'),
+      firefox = client('articles');
+    const { version, readingVersion } = await chrome({ action: 'join', rules: defaults });
+    assert.equal(readingVersion, '0');
+    const item = { url: 'https://example.org/post', title: 'Sample', note: 'Try this', savedAt: 1 };
+    const saved = await chrome({ action: 'library', version: readingVersion, articles: [item] });
+    assert.equal(saved.version, version);
+    assert.notEqual(saved.readingVersion, readingVersion);
+    const stale = await firefox({ action: 'library', version: readingVersion, articles: [] });
+    assert.equal(stale.conflict, true);
+    assert.deepEqual(stale.articles, [item]);
+    assert.equal((await chrome({ action: 'read' })).articles, undefined);
+    await assert.rejects(
+      firefox({
+        action: 'library',
+        version: saved.readingVersion,
+        articles: [{ ...item, url: 'javascript:alert(1)' }],
+      }),
+    );
+    const tomorrow = await firefox({ action: 'library' }, now + 86400);
+    assert.deepEqual(tomorrow.articles, [item]);
+    assert.equal(tomorrow.readingVersion, saved.readingVersion);
+  },
+);
+
+macTest('Chrome and Firefox share the same ceiling for a group of new Reddit posts', async () => {
+  const chrome = client('reddit'),
+    firefox = client('reddit');
+  const { version } = await chrome({ action: 'join', rules: { ...defaults, limit: 8 } });
+  const inputs = await Promise.all(Array.from({ length: 6 }, (_, i) => candidate(i, 'reddit')));
+  const request = { action: 'admit', version, day, redditThrough: 3 };
+  const results = await Promise.all([
+    chrome({ ...request, batch: inputs.slice(0, 3) }),
+    firefox({ ...request, batch: inputs.slice(3) }),
+  ]);
+  assert.equal(results.flatMap((r) => r.verdicts).filter((v) => v === 'show').length, 3);
+  assert.equal(results.flatMap((r) => r.verdicts).filter((v) => v === 'pause').length, 3);
+  const seen = (await chrome({ action: 'read' })).ledger.seen;
+  assert.equal(seen.length, 3);
+  const unseen = inputs.filter((item) => !seen.some((entry) => entry.id === item.id));
+  const resumed = await firefox({ ...request, redditThrough: 5, batch: [seen[0], ...unseen] });
+  assert.deepEqual(resumed.verdicts, ['show', 'show', 'show', 'pause']);
+  assert.equal(resumed.ledger.seen.length, 5);
+  const other = await chrome({ ...request, batch: [await candidate(100, 'x')] });
+  assert.deepEqual(other.verdicts, ['show']);
+});

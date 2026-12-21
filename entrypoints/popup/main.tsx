@@ -6,6 +6,7 @@ import { names, sites, type Site } from '../../lib/sites';
 import { cloudState } from '../../lib/connection';
 import type { Mode } from '../../lib/policy';
 import { ModeSelect, SiteIcon, Summary, Wordmark, useSnapshot } from '../../ui/common';
+import { ReadingActions } from './ReadingActions';
 import './style.css';
 
 function Popup() {
@@ -42,6 +43,7 @@ function Popup() {
           <Settings2 size={19} />
         </button>
       </header>
+      <ReadingActions />
       <Summary settings={settings} ledger={ledger} />
       <div className="row heading">
         <h1>Your feeds</h1>

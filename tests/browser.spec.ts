@@ -87,6 +87,356 @@ test('popup and options persist controls, including topic rules', async () => {
   await popup.close();
 });
 
+test('save from popup, manage notes and read state, export and re-import', async () => {
+  await reset();
+  const popup = await context.newPage();
+  await popup.setViewportSize({ width: 380, height: 600 });
+  await popup.addInitScript(() => {
+    chrome.tabs.query = async () =>
+      [
+        { url: 'https://example.org/forest?utm_source=feed', title: 'A walk in the forest' },
+      ] as import('wxt/browser').Browser.tabs.Tab[];
+  });
+  await popup.goto(origin + '/popup.html');
+  await popup.getByText('Save for later').click();
+  await expect(popup.getByText('Mark as read')).toBeVisible();
+  expect(await popup.locator('body').evaluate((el) => el.scrollHeight)).toBeLessThanOrEqual(600);
+  await popup.screenshot({ path: 'test-results/popup-saved.png' });
+  const next = context.waitForEvent('page');
+  await popup.getByRole('button', { name: 'Edit saved article and note' }).click();
+  const reading = await next;
+  await reading.getByLabel('Personal note').fill('Remember the map.');
+  await reading.getByText('Save changes').click();
+  await expect(reading.getByText('Remember the map.')).toBeVisible();
+  await popup.getByText('Mark as read').click();
+  await expect(reading.getByText('Mark unread')).toBeVisible();
+  await reading.getByText('Mark unread').click();
+  await expect(popup.getByText('Mark as read')).toBeVisible();
+  await reading.getByText('Add articles').click();
+  await reading
+    .getByLabel('Links', { exact: true })
+    .fill(
+      'https://example.org/forest\nhttps://books.example.org/why-the-sky-is-blue\nhttps://math.example.org/solving-an-old-puzzle Revisit the diagrams\nhttps://www.example.net/a-long-history-of-clocks',
+    );
+  await reading.getByText('Add to reading list').click();
+  await expect(reading.getByRole('status')).toContainText('3 articles added. 1 already saved.');
+  await expect(reading.locator('article')).toHaveCount(4);
+  await reading.getByLabel('Dismiss').click();
+  await reading.getByLabel('Search articles').fill('diagram');
+  await expect(reading.locator('article')).toHaveCount(1);
+  await reading.getByLabel('Search articles').fill('');
+  await reading.evaluate(() => document.fonts.ready);
+  await reading.screenshot({ path: 'test-results/reading.png' });
+  await reading.setViewportSize({ width: 375, height: 720 });
+  expect(await reading.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  const downloading = reading.waitForEvent('download');
+  await reading.getByText('Export').click();
+  const file = await downloading;
+  await reading.getByLabel('Edit or remove').first().click();
+  await reading.getByText('Remove', { exact: true }).click();
+  await reading.getByText('Remove article', { exact: true }).click();
+  await expect(reading.locator('article')).toHaveCount(3);
+  await reading.getByText('Add articles').click();
+  await reading.locator('input[type=file]').setInputFiles(await file.path());
+  await reading.getByText('Add to reading list').click();
+  await expect(reading.locator('article')).toHaveCount(4);
+  await reading.close();
+  await popup.close();
+});
+
+// The host page can't walk Sift's closed shadow tree. Use the browser's
+// accessibility tree to locate its controls and send real pointer clicks.
+async function controls(page: Page) {
+  const session = await context.newCDPSession(page);
+  const buttons = async () =>
+    (await session.send('Accessibility.getFullAXTree')).nodes.filter(
+      (node) => node.role?.value === 'button',
+    );
+  return {
+    titles: async () =>
+      (await buttons())
+        .map((node) => node.name?.value as string)
+        .filter((label) => label?.match(/solar system|living in|night sky/i)),
+    click: async (name: string) => {
+      await page.bringToFront();
+      const backendNodeId = (await buttons()).find(
+        (node) => node.name?.value === name,
+      )?.backendDOMNodeId;
+      expect(backendNodeId).toBeTruthy();
+      await session.send('DOM.scrollIntoViewIfNeeded', { backendNodeId });
+      const {
+        model: { border },
+      } = await session.send('DOM.getBoxModel', { backendNodeId });
+      await page.mouse.click((border[0]! + border[4]!) / 2, (border[1]! + border[5]!) / 2);
+    },
+  };
+}
+
+const oldPost = (id: number, title = 'Story ' + id) =>
+  '<div class="thing link" id="thing_t3_' +
+  id +
+  '" data-fullname="t3_' +
+  id +
+  '"><a class="title" href="https://example.test/' +
+  id +
+  '">' +
+  title +
+  '</a></div>';
+const loader =
+  '<div id="progressIndicator" class="neverEndingReddit">Load more <a id="NERStaticLink" href="/r/news/best/?count=25&after=t3_25">or open next page</a></div>';
+const badge = () => options.evaluate(() => chrome.action.getBadgeText({}));
+const used = () =>
+  options.evaluate(
+    async () =>
+      ((await chrome.storage.local.get('ledger')).ledger as { seen: unknown[] } | undefined)?.seen
+        .length ?? 0,
+  );
+
+test('Reddit pauses dense listings and RES pages, and only a click releases the next group', async () => {
+  await reset({ limit: 7, exclude: 'skip' });
+  const page = await pageAt(
+    'https://old.reddit.com/r/news/',
+    '<div id="siteTable" class="sitetable linklisting">' +
+      oldPost(1) +
+      oldPost(2, 'Skip') +
+      loader +
+      '</div>',
+  );
+  const shown = page.locator('[data-sift-post=show]');
+  await expect(shown).toHaveCount(1);
+  await expect(page.locator('#NERStaticLink')).toBeVisible();
+  const extra =
+    '<div class="NERPageMarker"><a href="?count=25&after=t3_2">Page 2</a></div><div>' +
+    oldPost(3, 'Skip') +
+    Array.from({ length: 12 }, (_, i) => oldPost(i + 4)).join('') +
+    loader +
+    '</div>';
+  await page.evaluate((html) => {
+    document.querySelector('#progressIndicator')!.remove();
+    document.querySelector('#siteTable')!.insertAdjacentHTML('beforeend', html);
+    history.replaceState(null, '', '#res:ner-page=2');
+  }, extra);
+  await expect(page.locator('#thing_t3_3')).toHaveAttribute('data-sift-post', 'hide');
+  await expect(shown).toHaveCount(3);
+  await expect(page.locator('html')).toHaveAttribute('data-sift-finished', 'pause');
+  await expect(page.locator('#progressIndicator')).toBeHidden();
+  await expect(page.locator('#NERStaticLink')).toBeHidden();
+  await expect(page.locator('.NERPageMarker')).toBeHidden();
+  await expect(page.locator('#thing_t3_6')).toBeHidden();
+  await expect.poll(badge).toBe('4');
+  await page.screenshot({ path: 'test-results/reddit-paused.png' });
+  const panel = await controls(page);
+  await panel.click('Show up to 3 more');
+  await expect(shown).toHaveCount(6);
+  await expect.poll(badge).toBe('1');
+  await expect(page.locator('html')).toHaveAttribute('data-sift-finished', 'pause');
+  await panel.click('Show next post');
+  await expect(shown).toHaveCount(7);
+  await expect(page.locator('html')).toHaveAttribute('data-sift-finished', 'end');
+  await expect(page.locator('#NERStaticLink')).toBeHidden();
+  await expect.poll(badge).toBe('0');
+  await page.evaluate(
+    (html) => document.body.insertAdjacentHTML('beforeend', html),
+    '<div class="neverEndingReddit">Late loader</div><div class="nav-buttons">Next</div>',
+  );
+  await expect(page.getByText('Late loader')).toBeHidden();
+  await expect(page.locator('.nav-buttons')).toBeHidden();
+  await page.goto('https://old.reddit.com/r/news/best/?count=25&after=t3_25');
+  await expect(page.locator('#siteTable')).toBeHidden();
+  await expect(page.locator('#sift-notice')).toBeVisible();
+  await page.evaluate(() => history.pushState(null, '', '/r/news/comments/25/story/'));
+  await expect(page.locator('#NERStaticLink')).toBeVisible();
+  await expect(page.locator('#sift-notice')).toHaveCount(0);
+  await page.close();
+});
+
+test('Reddit pacing survives reload and pagination, and does not count the same card on old and new Reddit twice', async () => {
+  await reset({ limit: 12 });
+  await options.reload();
+  await options.getByLabel('Pause Reddit after').selectOption('2');
+  await options.getByText('Save changes').click();
+  await expect(options.getByText('Saved', { exact: true })).toBeVisible();
+  const posts = Array.from(
+    { length: 12 },
+    (_, i) =>
+      '<shreddit-post style="display:block" id="t3_' +
+      i +
+      '" post-title="Post ' +
+      i +
+      '">Post ' +
+      i +
+      '</shreddit-post>',
+  ).join('');
+  const page = await pageAt(
+    'https://www.reddit.com/',
+    '<shreddit-feed>' + posts + '</shreddit-feed>',
+  );
+  await expect(page.locator('html')).toHaveAttribute('data-sift-finished', 'pause');
+  await expect(page.locator('[data-sift-post=show]')).toHaveCount(2);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-sift-finished', 'pause');
+  await expect(page.locator('[data-sift-post=show]')).toHaveCount(2);
+  expect(await used()).toBe(2);
+  const old = await pageAt(
+    'https://old.reddit.com/?count=25&after=t3_25',
+    '<div id="siteTable">' + oldPost(1) + oldPost(25) + loader + '</div>',
+  );
+  await expect(old.locator('html')).toHaveAttribute('data-sift-finished', 'pause');
+  await expect(old.locator('#thing_t3_1')).toBeVisible();
+  await expect(old.locator('#thing_t3_25')).toBeHidden();
+  expect(await used()).toBe(2);
+  await (await controls(old)).click('Show up to 2 more');
+  await expect(old.locator('#thing_t3_25')).toBeVisible();
+  expect(await used()).toBe(3);
+  await expect(page.locator('[data-sift-post=show]')).toHaveCount(2);
+  await old.close();
+  await page.close();
+});
+
+test('Reddit ignores posts swept past during scrolling, unfinished shells and offscreen posts', async () => {
+  await reset({ limit: 10 });
+  const page = await pageAt(
+    'https://old.reddit.com/',
+    '<div id="siteTable">' +
+      oldPost(9) +
+      '<div style="height:1300px"></div><div class="thing link" data-fullname="t3_10"></div>' +
+      oldPost(11) +
+      '</div>',
+  );
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(page.locator('#thing_t3_11')).toHaveAttribute('data-sift-post', 'show');
+  await expect(page.locator('#thing_t3_9')).toHaveAttribute('data-sift-post', 'wait');
+  expect(await used()).toBe(1);
+  await page
+    .locator('[data-fullname=t3_10]')
+    .evaluate((el) => (el.innerHTML = '<a class="title">Now ready</a>'));
+  await expect(page.locator('[data-fullname=t3_10]')).toHaveAttribute('data-sift-post', 'show');
+  expect(await used()).toBe(2);
+  await page.close();
+});
+
+test('toolbar badge matches shared and separate limits and clears when no feeds are metered', async () => {
+  await reset({ limit: 14 });
+  await expect.poll(badge).toBe('14');
+  const alarm = await options.evaluate(() => chrome.alarms.get('sift-midnight'));
+  expect(alarm?.scheduledTime).toBe(new Date().setHours(24, 0, 0, 0));
+  const page = await pageAt('https://news.ycombinator.com/', stories);
+  await expect.poll(badge).toBe('10');
+  await page.close();
+  await options.evaluate(() =>
+    chrome.runtime.sendMessage({
+      type: 'save',
+      patch: {
+        separate: true,
+        modes: { x: 'block', linkedin: 'off' },
+        limits: { hn: 2, reddit: 7 },
+      },
+    }),
+  );
+  await expect.poll(badge).toBe('7');
+  await expect(options.locator('.number')).toContainText('7 / 9');
+  await options.evaluate(() => chrome.storage.local.remove('ledger'));
+  await expect.poll(badge).toBe('9');
+  await options.evaluate(() =>
+    chrome.runtime.sendMessage({ type: 'save', patch: { modes: { hn: 'off', reddit: 'block' } } }),
+  );
+  await expect.poll(badge).toBe('');
+});
+
+test('blocked Instagram and exhausted feeds share suggestions without changing usage', async () => {
+  await reset({ limit: 1 });
+  const reading = await context.newPage();
+  await reading.goto(origin + '/reading.html');
+  await reading.getByText('Add articles').click();
+  await reading
+    .getByLabel('Links', { exact: true })
+    .fill(
+      'https://books.example.test/the-solar-system Try out the interactive figures\nhttps://blog.example.test/living-in-the-alps\nhttps://example.test/understanding-the-night-sky',
+    );
+  await reading.getByText('Add to reading list').click();
+  await expect(reading.locator('article')).toHaveCount(3);
+  const instagram = await pageAt('https://www.instagram.com/', '<main>Videos</main>');
+  const hn = await pageAt('https://news.ycombinator.com/', stories);
+  await expect(hn.locator('[data-sift-post=show]')).toHaveCount(1);
+  const x = await pageAt('https://x.com/home', '<main>More posts</main>');
+  const igButtons = await controls(instagram),
+    hnButtons = await controls(hn),
+    xButtons = await controls(x);
+  await expect.poll(igButtons.titles).toHaveLength(3);
+  const picks = await igButtons.titles();
+  await expect.poll(hnButtons.titles).toEqual(picks);
+  await expect.poll(xButtons.titles).toEqual(picks);
+  await instagram.screenshot({ path: 'test-results/instagram-reading.png', fullPage: true });
+  await expect(instagram.locator('main')).toBeHidden();
+  await context.route('https://*.example.test/**', (r) => r.fulfill({ body: 'An article' }));
+  await context.route('https://example.test/**', (r) => r.fulfill({ body: 'An article' }));
+  const next = context.waitForEvent('page');
+  await igButtons.click('Read article ↗');
+  const opened = await next;
+  await opened.waitForURL(/example\.test\//);
+  await opened.close();
+  await expect(reading.locator('article .Reading')).toHaveCount(1);
+  await igButtons.click('Maybe later');
+  await expect.poll(xButtons.titles).toHaveLength(2);
+  await expect(reading.locator('article .Snoozed')).toHaveCount(1);
+  await xButtons.click('Mark as read');
+  await expect.poll(igButtons.titles).toHaveLength(1);
+  await expect(reading.locator('article .Read')).toHaveCount(1);
+  await reading.getByLabel('Restore now').click();
+  await expect.poll(igButtons.titles).toHaveLength(2);
+  await hn.reload();
+  await expect.poll(hnButtons.titles).toHaveLength(2);
+  await expect(hn.locator('html')).toHaveAttribute('data-sift-block', 'hn');
+  expect(
+    await reading.evaluate(
+      async () =>
+        ((await chrome.storage.local.get('ledger')).ledger as { seen: unknown[] }).seen.length,
+    ),
+  ).toBe(1);
+  await instagram.evaluate(() => history.pushState(null, '', '/direct/inbox/'));
+  await expect(instagram.locator('#sift-notice')).toHaveCount(0);
+  await Promise.all([instagram, hn, x, reading].map((p) => p.close()));
+});
+
+test('a saved article appears on blocked Reddit and LinkedIn but leaves permitted routes alone', async () => {
+  await reset({ modes: { ...defaults.modes, reddit: 'block', linkedin: 'block' } });
+  await options.evaluate(() =>
+    chrome.runtime.sendMessage({
+      type: 'reading',
+      edit: {
+        action: 'add',
+        items: [{ url: 'https://example.test/article', title: 'One saved article' }],
+      },
+    }),
+  );
+  for (const [url, html, route] of [
+    [
+      'https://www.reddit.com/r/science/',
+      '<shreddit-feed>Hidden</shreddit-feed>',
+      '/r/science/comments/1/title/',
+    ],
+    ['https://www.linkedin.com/feed/', '<main>Hidden</main>', '/messaging/'],
+  ] as const) {
+    const page = await pageAt(url, html);
+    const session = await context.newCDPSession(page);
+    await expect
+      .poll(async () =>
+        (await session.send('Accessibility.getFullAXTree')).nodes.some(
+          (node) => node.name?.value === 'One saved article',
+        ),
+      )
+      .toBe(true);
+    await page.evaluate((path) => history.pushState(null, '', path), route);
+    await expect(page.locator('#sift-notice')).toHaveCount(0);
+    await expect(page.getByText('Hidden')).toBeVisible();
+    await page.close();
+  }
+  const x = await pageAt('https://x.com/home', '<main>' + tweet(7, 'Allowed') + '</main>');
+  await expect(x.locator('article')).toHaveAttribute('data-sift-post', 'show');
+  await expect(x.locator('#sift-notice')).toHaveCount(0);
+  await x.close();
+});
+
 test('Instagram indexes are blocked while a shared reel and messages open on SPA navigation', async () => {
   await reset();
   const page = await pageAt('https://www.instagram.com/', '<nav>Inbox</nav><main>Videos</main>');

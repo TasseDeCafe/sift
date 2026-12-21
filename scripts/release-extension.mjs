@@ -51,6 +51,8 @@ function build(dir, ref, version) {
         'package.json',
         'wxt.config.ts',
         'entrypoints/background.ts',
+        'entrypoints/reading/main.tsx',
+        'lib/reading.ts',
         'lib/storage.ts',
       ])
         if (!files.includes(path)) throw Error('Missing source file ' + path);
@@ -66,10 +68,14 @@ function build(dir, ref, version) {
           : data.browser_specific_settings?.gecko?.id !== firefoxID)
       )
         throw Error('Unexpected package identity');
+      const pages = ['popup.html', 'options.html', 'reading.html'];
+      if (pages.some((page) => !files.includes(page)))
+        throw Error('Missing extension page in ' + name);
       if (
         files.some(
           (f) =>
-            !/^((icon|licenses|assets|chunks|content-scripts)\/|manifest\.json$|(?:popup|options)\.html$|background\.js$|mark\.svg$)/.test(
+            !pages.includes(f) &&
+            !/^((icon|licenses|assets|chunks|content-scripts)\/|manifest\.json$|background\.js$|mark\.svg$)/.test(
               f,
             ),
         )

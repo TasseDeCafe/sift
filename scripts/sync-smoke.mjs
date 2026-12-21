@@ -87,6 +87,16 @@ try {
   await expect(options.getByText('Saved', { exact: true })).toBeVisible();
   await options.getByText('Connect this browser', { exact: true }).click();
   await expect(options.getByText('Disconnect sync')).toBeVisible();
+  const saved = await options.evaluate(() =>
+    chrome.runtime.sendMessage({
+      type: 'reading',
+      edit: {
+        action: 'add',
+        items: [{ url: 'https://example.org/shared', title: 'Shared article', note: 'One note' }],
+      },
+    }),
+  );
+  expect(saved.added).toBe(1);
   const page = await ctx.newPage();
   await page.route('**/*', (r) =>
     r.fulfill({
@@ -110,9 +120,17 @@ try {
   });
   await options.getByText('Sync now').click();
   await expect(options.getByLabel('Posts per day')).toHaveValue('13');
+  await expect.poll(() => options.evaluate(() => chrome.action.getBadgeText({}))).toBe('12');
   await expect(options.getByLabel('LinkedIn feed')).toHaveValue('block');
   await expect(options.getByLabel('Topics to keep')).toHaveValue('oranges');
   expect((await readReview()).items).toHaveLength(0);
+  const articles = await options.evaluate(
+    async () => (await chrome.storage.local.get('readingList')).readingList,
+  );
+  expect(articles).toHaveLength(2);
+  expect(articles.find((a) => a.url.endsWith('/shared')).readAt).toBeTruthy();
+  expect(articles.find((a) => a.url.endsWith('/local')).title).toBe('Firefox article');
+  console.log('Firefox imported the Chrome article, merged a local link and synced read status.');
   console.log(
     'Firefox imported Chrome’s state, changed the shared rules and cleared history. Chrome reflected both changes.',
   );
@@ -137,6 +155,7 @@ try {
   await rename(host, host + '.offline');
   await options.getByText('Sync now').click();
   await expect(options.getByText('Paused', { exact: true })).toBeVisible();
+  await expect.poll(() => options.evaluate(() => chrome.action.getBadgeText({}))).toBe('!');
   const offline = await ctx.newPage();
   await offline.route('**/*', (r) =>
     r.fulfill({

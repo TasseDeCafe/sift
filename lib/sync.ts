@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { dayKey, type Settings } from './policy';
 import { updateReview, type Review } from './review';
+import { updateLibrary } from './library';
 import { snapshot } from './storage';
 import { SyncError, transportIssue } from './sync-errors';
 import type { Edit, MacCommand, MacResult, SharedRules } from './sync-types';
@@ -80,6 +81,18 @@ export async function mirror(
   }
   if (local.syncFailed) writes.syncFailed = false;
   if (Object.keys(writes).length) await browser.storage.local.set(writes);
+  // Older helpers have no library. A reading-list failure never pauses feed accounting.
+  if (
+    result.readingVersion &&
+    (result.readingVersion !== local.readingVersion || local.readingIssue)
+  ) {
+    try {
+      const reading = await updateLibrary(exchange, undefined, result.readingVersion);
+      if ('error' in reading) throw Error(reading.error);
+    } catch {
+      await browser.storage.local.set({ readingIssue: true });
+    }
+  }
 }
 
 export async function join(local: Snapshot) {
@@ -108,7 +121,12 @@ export async function unlink(local: Snapshot) {
     } catch {
       /* The local mirror is still usable. */
     }
-    await browser.storage.local.remove(['macVersion', 'syncFailed']);
+    await browser.storage.local.remove([
+      'macVersion',
+      'syncFailed',
+      'readingVersion',
+      'readingIssue',
+    ]);
   }
   return true;
 }

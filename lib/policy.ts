@@ -1,9 +1,10 @@
-import type { Metered, Site } from './sites.ts';
+import { sites, type Metered, type Site } from './sites.ts';
 
 export type Mode = 'limit' | 'block' | 'off';
 export type KeyStorage = 'session' | 'keychain';
 export type Settings = {
   keyStorage?: KeyStorage;
+  redditBatch?: number;
   modes: Record<Site, Mode>;
   limit: number;
   separate: boolean;
@@ -19,9 +20,12 @@ export type Settings = {
   instructions: string;
 };
 
+export const defaultRedditBatch = 3;
+
 export const defaults: Settings = {
   modes: { x: 'limit', reddit: 'limit', hn: 'limit', linkedin: 'limit', instagram: 'block' },
   limit: 20,
+  redditBatch: defaultRedditBatch,
   separate: false,
   limits: { x: 5, reddit: 5, hn: 5, linkedin: 5 },
   include: '',
@@ -51,14 +55,49 @@ export function remaining(settings: Settings, ledger: Ledger, site: Metered) {
     : settings.limit - ledger.seen.length;
 }
 
-export type Verdict = 'show' | 'duplicate' | 'end';
-export function admit(settings: Settings, ledger: Ledger, site: Metered, batch: Candidate[]) {
+// The badge and the popup must count the same sites, including after a mode change.
+export function allowance(settings: Settings, ledger: Ledger) {
+  const limited = sites.filter(
+    (site): site is Metered => site !== 'instagram' && settings.modes[site] === 'limit',
+  );
+  if (!limited.length) return { total: 0, left: 0 };
+  if (!settings.separate)
+    return { total: settings.limit, left: Math.max(0, settings.limit - ledger.seen.length) };
+  return {
+    total: limited.reduce((sum, site) => sum + settings.limits[site], 0),
+    left: limited.reduce((sum, site) => sum + Math.max(0, remaining(settings, ledger, site)), 0),
+  };
+}
+
+export function redditCount(ledger: Ledger) {
+  return ledger.seen.filter((entry) => entry.site === 'reddit').length;
+}
+
+export type Verdict = 'show' | 'duplicate' | 'end' | 'pause';
+export function admit(
+  settings: Settings,
+  ledger: Ledger,
+  site: Metered,
+  batch: Candidate[],
+  redditThrough?: number,
+) {
   const seen = [...ledger.seen];
   let left = remaining(settings, ledger, site);
+  let room =
+    site === 'reddit' && redditThrough !== undefined
+      ? redditThrough - redditCount(ledger)
+      : Infinity;
+  let paused = false;
   const verdicts = batch.map(({ id, link }): Verdict => {
+    if (paused) return 'pause';
     if (seen.some((item) => item.site === site && item.id === id)) return 'show';
     if (settings.deduplicate && link && seen.some((item) => item.link === link)) return 'duplicate';
     if (left <= 0) return 'end';
+    if (room <= 0) {
+      paused = true;
+      return 'pause';
+    }
+    room--;
     left--;
     seen.push({ site, id, link });
     return 'show';

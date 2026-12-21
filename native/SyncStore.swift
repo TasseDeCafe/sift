@@ -35,20 +35,36 @@ struct HiddenPost: Codable {
   let site, id, reason, text: String
   let url, term: String?
 }
+struct Article: Codable {
+  let url, title, note: String
+  let savedAt: Int64
+  let openedAt, readAt, snoozedUntil: Int64?
+
+  func validate() throws {
+    guard url.utf16.count <= 4096, let address = URL(string: url),
+      ["https", "http"].contains(address.scheme), address.host != nil,
+      address.user == nil, address.password == nil, !title.isEmpty,
+      title.utf16.count <= 300, note.utf16.count <= 1000, savedAt > 0
+    else { throw Failure.invalid }
+  }
+}
+
 struct SyncInput: Decodable {
   enum Action: String, Decodable {
-    case join, read, update, admit, hide, review, clear, claim, finish, release
+    case join, read, update, admit, hide, review, clear, claim, finish, release, library
   }
   let action: Action
   let rules: SharedRules?
   let version: String?
   let ledger: DailyLedger?
   let batch: [PostID]?
+  let redditThrough: Int?
   let items: [HiddenPost]?
   let day: String?
   let keys: [String]?
   let owner: String?
   let results: [Decision]?
+  let articles: [Article]?
 }
 
 struct SyncResult: Encodable {
@@ -60,12 +76,15 @@ struct SyncResult: Encodable {
   var items: [HiddenPost]?
   var hits: [String: Decision]?
   var waiting: Bool?
+  var readingVersion: String?
+  var articles: [Article]?
 }
 
 private struct Summary: Codable, Equatable {
   var rules: SharedRules
   var version: String = UUID().uuidString
   var ledger: DailyLedger
+  var readingVersion: String?
 }
 
 extension DailyLedger: Equatable {}
@@ -105,8 +124,8 @@ final class SyncStore {
     guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { throw Failure.storage }
   }
 
-  // Values are bound data. Only these three fixed record identifiers enter SQL.
-  private enum Record: String { case summary, review, cache }
+  // Values are bound data. Only these fixed record identifiers enter SQL.
+  private enum Record: String { case summary, review, cache, library }
   private func load<T: Decodable>(_ name: Record) throws -> T? {
     var statement: OpaquePointer?
     defer { sqlite3_finalize(statement) }
@@ -186,6 +205,21 @@ final class SyncStore {
       }
       if rules.history && input.day == day { try appendReview(input.items ?? [], rules) }
     case .read: break
+    case .library:
+      // Article edits have their own version so they never invalidate feed decisions.
+      if let articles = input.articles {
+        if input.version == (state.readingVersion ?? "0") {
+          for item in articles { try item.validate() }
+          let encoder = JSONEncoder()
+          encoder.outputFormatting = [.withoutEscapingSlashes]
+          guard try encoder.encode(articles).count <= 512 * 1024 else { throw Failure.invalid }
+          try save(.library, articles)
+          state.readingVersion = UUID().uuidString
+          break
+        }
+        reply.conflict = true
+      }
+      reply.articles = try load(.library) ?? []
     case .update:
       guard input.version == state.version else {
         reply.conflict = true
@@ -208,9 +242,14 @@ final class SyncStore {
       }
       guard let batch = input.batch, batch.count <= 8 else { throw Failure.invalid }
       var verdicts: [String] = []
+      var paused = false
       for entry in batch {
         try validate(entry, rules)
         guard rules.modes[entry.site] == "limit" else { throw Failure.invalid }
+        if paused && entry.site == "reddit" {
+          verdicts.append("pause")
+          continue
+        }
         let seen = state.ledger.seen
         if seen.contains(where: { $0.site == entry.site && $0.id == entry.id }) {
           verdicts.append("show")
@@ -224,6 +263,14 @@ final class SyncStore {
         let limit = rules.separate ? rules.limits[entry.site]! : rules.limit
         if used >= limit {
           verdicts.append("end")
+          continue
+        }
+        // A second browser may have used part of the same Reddit group.
+        if entry.site == "reddit", let through = input.redditThrough,
+          seen.filter({ $0.site == "reddit" }).count >= through
+        {
+          paused = true
+          verdicts.append("pause")
           continue
         }
         state.ledger.seen.append(entry)
@@ -244,6 +291,9 @@ final class SyncStore {
       }
     }
     if state != before { try save(.summary, state) }
+    if input.action == .read || input.action == .join || input.action == .library {
+      reply.readingVersion = state.readingVersion ?? "0"
+    }
     reply.version = state.version
     reply.ledger = state.ledger
     reply.rules = state.rules

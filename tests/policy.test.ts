@@ -77,6 +77,8 @@ test('feeds include the native indexes', () => {
     'news.ycombinator.com/newest',
     'www.reddit.com/r/all',
     'old.reddit.com/r/science/top/',
+    'old.reddit.com/?count=25&after=t3_example',
+    'www.reddit.com/r/science/best/?count=25&after=t3_example#res:ner-page=2',
     'www.reddit.com/user/me/m/news/',
   ]) {
     assert.ok(feedFor(new URL('https://' + path)), path);
@@ -124,4 +126,27 @@ test('malformed model output is rejected', () => {
   assert.deepEqual(parseDecisions('[true,false]', 2), [true, false]);
   assert.throws(() => parseDecisions('[true]', 2));
   assert.throws(() => parseDecisions('["yes"]', 1));
+});
+
+test('Reddit groups count only new posts and cannot reopen an exhausted allowance', () => {
+  const settings = { ...defaults, limit: 4 };
+  const shared = admit(settings, today(), 'hn', [{ id: 'story', link: 'shared' }]);
+  const first = admit(
+    settings,
+    shared.ledger,
+    'reddit',
+    [{ id: '1' }, { id: '1' }, { id: '2', link: 'shared' }, { id: '3' }, { id: '4' }, { id: '5' }],
+    2,
+  );
+  assert.deepEqual(first.verdicts, ['show', 'show', 'duplicate', 'show', 'pause', 'pause']);
+  assert.equal(first.ledger.seen.length, 3);
+  assert.deepEqual(
+    admit(settings, first.ledger, 'reddit', [{ id: '3' }, { id: '4' }], 2).verdicts,
+    ['show', 'pause'],
+  );
+  assert.deepEqual(
+    admit(settings, first.ledger, 'reddit', [{ id: '4' }, { id: '5' }], 4).verdicts,
+    ['show', 'end'],
+  );
+  assert.deepEqual(admit(settings, first.ledger, 'x', [{ id: 'x' }]).verdicts, ['show']);
 });

@@ -11,8 +11,17 @@ const profiles = import.meta.env.SIFT_RELEASE
 export const initial: Settings = { ...defaults, ...Object.values(profiles)[0] };
 
 export async function snapshot() {
-  const data = await browser.storage.local.get(['settings', 'ledger', 'macVersion', 'syncFailed']);
+  const data = await browser.storage.local.get([
+    'settings',
+    'ledger',
+    'macVersion',
+    'syncFailed',
+    'readingVersion',
+    'readingIssue',
+  ]);
   return {
+    readingVersion: data.readingVersion as string | undefined,
+    readingIssue: !!data.readingIssue,
     macVersion: data.macVersion as string | undefined,
     syncFailed: !!data.syncFailed,
     settings: (data.settings as Settings | undefined) ?? initial,

@@ -95,15 +95,15 @@ export function SyncPanel({
           <p>
             {failed
               ? 'New feed posts are paused until Sift can check the shared allowance. Direct links still work.'
-              : 'Connected browsers share today’s allowance, feed rules, reading preferences, AI results and filter review.'}
+              : 'Connected browsers share today’s allowance, feed rules, saved articles, notes, reading preferences, AI results and filter review.'}
           </p>
           <p>AI and key access stay separate. Disconnecting leaves the shared data on this Mac.</p>
         </>
       ) : (
         <>
           <p>
-            Share one allowance, feed rules, reading preferences, AI results and review history
-            between browsers on this Mac.
+            Share one allowance, feed rules, saved articles, notes, reading preferences, AI results
+            and review history between browsers on this Mac.
           </p>
           <p>
             The first browser sets the rules. Others adopt them and merge today’s posts. AI access

@@ -2,6 +2,10 @@ Set a daily post limit and choose which topics deserve a place in your feed. Sif
 
 Choose one daily allowance across X (Twitter), Reddit, Hacker News and LinkedIn, or set a limit for each. Sift counts unique posts as they come into view. When you reach your limit, the feed ends until local midnight. You can still open direct links. Instagram’s home, Explore and Reels feeds are hidden by default, while shared reels and messages remain accessible.
 
+Save an article from the toolbar or right-click a link to read it later. When you reach your limit or turn off a feed, Sift suggests up to three articles from your own reading list. Add notes, mark articles as read or snooze them until tomorrow. You can import and export your list.
+
+Pin Sift to see how many posts you have left today. Reddit pauses after three new posts by default. Choose a different group size or turn off the pauses in settings.
+
 Keep posts that match your topics, mute phrases, skip repeated links and reduce common engagement bait. You can also disable a feed entirely or restore the original site. A short pause before reviewing hidden posts makes it easier to tune your rules without opening another endless feed.
 
 Local filtering is free and needs no account. Optional Claude Haiku classification sends reading preferences and feed excerpts to Anthropic using your own API key. Charges may apply. On a Mac, you can optionally install the separate Sift helper for Keychain storage and same-Mac sync. Instructions and source code are available on the project page.

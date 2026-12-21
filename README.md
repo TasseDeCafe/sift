@@ -31,21 +31,33 @@ Use native X Lists, Reddit custom feeds, follows and mutes to select your source
 
 By default, the four filtered sites share 20 posts per local calendar day. You can set separate limits. Profiles start with independent counts. Connect profiles with **Sync on this Mac** to use one allowance across browsers. A card counts when it comes into view on the active page and passes your filters. Several posts can fit on one screen. Scrolling past one quickly can still count. Repeated post IDs are free. Sift can also skip repeated external links when the site supplies a usable URL.
 
+Pin Sift to see the number of posts left today on its toolbar icon. For separate limits, the badge and popup show the combined remaining allowance of filtered sites. The badge shows **0** at the limit, **!** if Mac sync is unavailable, and disappears when no sites are metered.
+
+**Reddit** waits briefly for scrolling to settle in a focused tab. By default, only the first three new matching Reddit posts of the day appear automatically. Select **Show up to 3 more** to continue in that listing. Reloading, navigating to another listing or using Never Ending Reddit does not grant another automatic group. Earlier posts can still appear for free while you have daily allowance left. Change **Filters and limits → Pause Reddit after** to 1, 2, 3, 5 or 10 posts, or **No pauses**. This preference stays in this browser. The daily limit still applies.
+
 After the final slot, the current selection stays readable and subsequent feed visits show the end screen. A direct post or message always bypasses the allowance. Original mode opts that site out of Sift entirely. There is also a stop after 60 distinct exclusions on a page so a very selective rule cannot keep consuming lazy-loaded posts indefinitely.
+
+### Reading list
+
+On an article, open Sift and choose **Save for later**, or right-click a link and choose **Save link to Sift**. Open **Reading list** in the popup to search, edit titles and notes, or remove articles with the pencil button. A saved page also has **Mark as read** and a pencil in the popup.
+
+After your last post or on any blocked feed, including Instagram, Sift suggests up to three saved articles. The same daily selection appears across sites. It mixes older and newer saves and can bring back something you started. Opening a suggestion opens the original site in a new tab and marks the article **Reading**. **Mark as read** takes it out of suggestions until you choose **Mark unread**. **Maybe later** hides it until local midnight. You can restore it sooner from **Snoozed**. Reading never changes the feed allowance. If nothing is available, the usual end screen stays in place.
+
+Use **Reading list → Add articles** to paste one HTTP or HTTPS link per line, optionally followed by a space and a note. You can also import a text file or a Sift JSON export. Existing entries keep their notes and status. Sift skips feed indexes and strips common tracking parameters. For unopened links Sift uses available link text or a title derived from the URL. It never fetches article contents. **Export** downloads all titles, URLs, notes, timestamps and reading states as JSON. The list is limited to 512 KiB of compact JSON so it fits in a Mac helper message.
 
 ### Sync on this Mac
 
-Google Chrome, Firefox and Firefox Developer Edition can share one set of rules, allowance, classification cache and filter review on a single macOS user account. Sync is optional and needs no cloud account or API key.
+Google Chrome, Firefox and Firefox Developer Edition can share one set of rules, allowance, reading list, classification cache and filter review on a single macOS user account. Sync is optional and needs no cloud account or API key.
 
-1. With the Xcode command line tools installed, run `pnpm build:both` and `pnpm keychain:install` from the project root. If you installed an earlier helper for Keychain, run the installer again to add sync. Reload both browser extensions and refresh open feed tabs.
+1. With the Xcode command line tools installed, run `pnpm build:both` and `pnpm keychain:install` from the project root. If you installed an earlier helper, run the installer again to add reading list sync and coordinate Reddit pauses. Reload both browser extensions and refresh open feed tabs.
 2. Start in the browser with the settings you want to keep. Open **Filters and limits → Sync on this Mac → Connect this browser**. Allow communication with the Mac helper.
-3. Connect the other browser the same way. The first connection creates the shared rules. Later connections adopt them and merge today’s existing usage and eligible review entries. The same post ID on the same site counts once. If the combined usage already meets the limit, the feeds close for the rest of the day. Shared links still open.
+3. Connect the other browser the same way. The first connection creates the shared rules. Later connections adopt them and merge today’s existing usage and eligible review entries. The same post ID on the same site counts once. Connecting merges local articles into the shared list. For duplicates the existing shared copy wins. If the combined usage already meets the limit, the feeds close for the rest of the day. Shared links still open.
 
-The Mac checks the remaining allowance before revealing each new batch, even when both browsers are open. Active feeds and settings pages refresh on focus and about every ten seconds. **Sync now** requests a fresh copy immediately. The popup shows **Shared on this Mac** when linked.
+The Mac checks the remaining allowance before revealing each new batch, even when both browsers are open. The badge refreshes when the browser regains focus. Active feeds and settings pages refresh on focus and about every ten seconds. **Sync now** requests a fresh copy immediately. The popup shows **Shared on this Mac** when linked.
 
 Changes to site modes, limits, topics, muted phrases, reading preferences and filter switches apply to linked profiles. The same model and reading instructions can reuse cached decisions across browsers. Each profile chooses its own AI provider, permissions and key access. Connecting a browser does not turn on cloud classification. Review still requires the 12-second pause. Clearing or disabling review clears the shared history.
 
-If the helper is unavailable, filtered feeds pause and retry. Direct links and messages still work. **Disconnect sync** keeps the last known rules and count in this browser, and leaves shared history in the Mac database. Disconnecting sync and disconnecting Keychain are separate actions.
+If the helper is unavailable, filtered feeds pause and retry. Direct links and messages still work. **Disconnect sync** keeps the last known rules, count and reading list in this browser, and leaves shared history in the Mac database. Disconnecting sync and disconnecting Keychain are separate actions.
 
 ### Filters
 
@@ -75,7 +87,7 @@ Run `pnpm keychain:uninstall` to remove Sift’s helper and its registrations. T
 
 ### Privacy and limits
 
-With cloud classification off, all filtering happens locally. The extension uses browser local storage. Connected profiles also use `~/Library/Application Support/Sift/sync.sqlite3`, a local SQLite file with macOS user-only permissions. The database is not separately encrypted. It contains rules, post and link hashes, up to 400 classification hashes and labels, and optional review excerpts. It never contains an API key. The helper expires the daily records on the first operation of the next local day. Today’s count stores truncated SHA-256 digests of post identifiers and external links. Optional local review stores up to 100 filtered excerpts of up to 480 characters, reasons and reconstructed post links. Older days are excluded from review and cleared at background startup, day rollover or the next relevant write. No messages, blocked Instagram items or entire timelines are collected for review. There is no telemetry.
+With cloud classification off, all filtering happens locally. The extension uses browser local storage. Connected profiles also use `~/Library/Application Support/Sift/sync.sqlite3`, a local SQLite file with macOS user-only permissions. The database is not separately encrypted. It contains rules, saved articles with full URLs and notes, post and link hashes, up to 400 classification hashes and labels, and optional review excerpts. It never contains an API key. The helper expires the daily records on the first operation of the next local day. Today’s count stores truncated SHA-256 digests of post identifiers and external links. Optional local review stores up to 100 filtered excerpts of up to 480 characters, reasons and reconstructed post links. Older days are excluded from review and cleared at background startup, day rollover or the next relevant write. No messages, blocked Instagram items or entire timelines are collected for review. There is no telemetry.
 
 This is a desktop web extension. Feed markup varies with website experiments, language and login state. A site change can make cards escape detection. Report the site, route pattern, browser and a sanitized example of the post container. Keep private messages, login cookies and personal content out of issue reports.
 

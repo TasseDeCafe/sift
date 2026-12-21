@@ -1,16 +1,22 @@
 # Sift privacy policy
 
-Effective December 15, 2026. This policy covers Sift – Daily Feed Limits for Chrome and Firefox and its optional Sift Mac helper.
+Effective December 21, 2026. This policy covers Sift – Daily Feed Limits for Chrome and Firefox and its optional Sift Mac helper.
 
 ## What Sift reads
 
 Sift runs on supported pages of X (Twitter), Reddit, Hacker News, LinkedIn and Instagram. It checks the current URL to distinguish feed pages from individual posts, messages and other destinations. On supported feeds it reads available post identifiers, text, author names, captions, titles and links to apply your filters, suppress duplicates and count posts. It hides Instagram feed indexes without classifying Instagram posts. Sift does not read your browser history, scrape message inboxes, follow links to read articles or transcribe videos.
 
+## Reading list
+
+When you open the popup, Sift uses temporary access to the active tab to match its URL against your reading list and offer to save the page with its title. The right-click command uses the selected link. Sift saves only articles you add or import. Your list includes full URLs, titles, optional notes, dates and reading status. Links can contain private information. Check them before saving or sharing exports.
+
+Sift displays up to three suggestions, including notes, in a closed panel on blocked feeds and when you reach your allowance. Opening an article from Sift visits the original site and records that you started it. Sift does not monitor how far you scroll through an article, prefetch articles or send the list to an AI service. Articles persist until removed. Use **Reading list** to edit or delete individual entries, or export the list to a JSON file that you control.
+
 ## What stays on your device
 
-By default, Sift filters locally. Your browser stores your preferences, settings and a daily record of hashed post identifiers and links. If filter review is enabled, Sift stores up to 100 hidden excerpts of up to 480 characters, along with reasons and available post links. These can contain personal information or content from signed-in feeds. Review can be disabled or cleared in settings.
+By default, Sift filters locally. Your browser stores your reading list, preferences, settings and a daily record of hashed post identifiers and links. If filter review is enabled, Sift stores up to 100 hidden excerpts of up to 480 characters, along with reasons and available post links. These can contain personal information or content from signed-in feeds. Review can be disabled or cleared in settings.
 
-Optional Mac sync uses a separate helper and a local SQLite database shared by connected profiles on your macOS account. The database holds your filtering settings, reading preferences, daily count records, optional review entries, and up to 400 classification hashes and results. The database has user-only file permissions and is not separately encrypted. Browser permissions, AI provider selection and key access remain per profile. No Sift cloud account is used.
+Optional Mac sync uses a separate helper and a local SQLite database shared by connected profiles on your macOS account. The database holds your reading list (including URLs and notes), filtering settings, reading preferences, daily count records, optional review entries, and up to 400 classification hashes and results. The database has user-only file permissions and is not separately encrypted. Browser permissions, AI provider selection and key access remain per profile. No Sift cloud account is used.
 
 Daily records expire at local midnight and are removed on the next applicable use. Preferences remain until changed or removed. Disconnecting sync leaves the shared data on your Mac. To erase it, first disconnect all browsers, then remove the sync.sqlite3 database and any sidecar files in the Sift folder under your user Library’s Application Support folder. Uninstalling the extension removes its browser-local storage. It does not remove the Mac helper, shared database or Keychain entry.
 

@@ -3,7 +3,9 @@ import type { Metered } from './sites';
 
 export const selectors: Record<Metered, string> = {
   x: ':is(main, [data-testid="primaryColumn"]) :is(article[data-testid="tweet"], li[data-index] > [role="article"], [role="article"][data-navigation-stop])',
-  reddit: 'shreddit-post, #siteTable > .thing.link, [data-testid="post-container"]',
+  // RES appends a wrapper stripped of its ID and classes under the original listing.
+  reddit:
+    'shreddit-post, :is(#siteTable, .sitetable.linklisting, .NERPageMarker + *) .thing.link, [data-testid="post-container"]',
   hn: 'tr.athing[id]',
   linkedin:
     'main :is(.feed-shared-update-v2, [data-urn^="urn:li:activity:"], [data-view-name="feed-full-update"], [data-view-name="feed-update"], [data-id^="urn:li:activity:"], [data-testid="mainFeed"] > div[role="listitem"])',
@@ -63,9 +65,12 @@ export function readPost(site: Metered, el: HTMLElement): Post | undefined {
     }
     case 'reddit': {
       const permalink = attr('permalink') || href('a.comments, a[href*="/comments/"]');
-      key =
-        attr('id') || attr('data-fullname') || permalink.match(/\/comments\/([^/]+)/)?.[1] || '';
+      const id = attr('data-fullname') || attr('id');
+      const short = permalink.match(/\/comments\/([a-z0-9]+)/i)?.[1];
+      key = id.match(/^(?:thing_)?(t3_[a-z0-9]+)$/i)?.[1] || (short ? 't3_' + short : id);
       const title = attr('post-title') || content('[slot="title"],a.title,h3,h2');
+      // Old Reddit streams the listing shell before the title link is parsed.
+      if (!title) return;
       text = clean(
         [
           title,

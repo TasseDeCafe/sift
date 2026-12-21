@@ -20,7 +20,7 @@ enum Decision: String, Codable, CaseIterable {
 }
 
 // Classification replies contain only decisions or fixed errors. The sync
-// operation also returns shared rules and, on review, bounded excerpts.
+// operation returns shared rules and, on request, bounded excerpts or articles.
 struct Reply: Encodable {
   var present: Bool?
   var decisions: [Decision]?
@@ -46,7 +46,7 @@ func readCommand(_ input: FileHandle) throws -> Command {
 
 func writeReply(_ reply: Reply, to output: FileHandle) throws {
   let encoder = JSONEncoder()
-  encoder.outputFormatting = [.sortedKeys]
+  encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
   let bytes = try encoder.encode(reply)
   var size = UInt32(bytes.count)
   try withUnsafeBytes(of: &size) { try output.write(contentsOf: Data($0)) }

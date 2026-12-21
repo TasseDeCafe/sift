@@ -3,7 +3,14 @@ import type { Label } from './haiku';
 import { cachedBatch } from './shared-cache';
 import { classify } from './model';
 import { mountNotice } from './notice';
-import { digest, makeFilter, matchingTerm, type Settings, type Verdict } from './policy';
+import {
+  defaultRedditBatch,
+  digest,
+  makeFilter,
+  matchingTerm,
+  type Settings,
+  type Verdict,
+} from './policy';
 import type { Hidden, Reason } from './review';
 import { permalink, readPost, selectors, type Post } from './posts';
 import type { Metered } from './sites';
@@ -17,9 +24,15 @@ export function meter(
   settings: Settings,
   signal: AbortSignal,
   available: () => number,
-  version?: string,
+  version: string | undefined,
+  redditUsed: () => number,
 ) {
   const filter = makeFilter(settings);
+  // Only the first group of the day is automatic, even on a new tab or after a reload.
+  const group = site === 'reddit' ? (settings.redditBatch ?? defaultRedditBatch) : 0;
+  let redditThrough = group;
+  let paused = false;
+  let settling: number | undefined;
   const selector = selectors[site];
   const records = new Map<HTMLElement, Post>();
   const visible = new Set<HTMLElement>();
@@ -43,18 +56,55 @@ export function meter(
     }
     if (value !== 'show') el.querySelectorAll('video').forEach((video) => video.pause());
   };
+  function settle() {
+    window.clearTimeout(settling);
+    settling = window.setTimeout(() => {
+      settling = undefined;
+      void flush();
+    }, 350);
+  }
+  function inView({ el, post }: Target) {
+    if (!current({ el, post }) || !visible.has(el)) return false;
+    if (site !== 'reddit') return true;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && rect.top < window.innerHeight && rect.bottom > 0;
+  }
   const observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       const el = entry.target as HTMLElement;
       if (entry.isIntersecting && entry.intersectionRect.height > 0) visible.add(el);
       else visible.delete(el);
     }
-    void flush();
+    if (site === 'reddit') {
+      if (!paused && visible.size && settling === undefined) settle();
+    } else void flush();
   });
+
+  function pause() {
+    if (paused || finish || !group) return;
+    paused = true;
+    document.documentElement.dataset.siftFinished = 'pause';
+    notice = mountNotice(site, 'pause', false, {
+      size: group,
+      remaining: available,
+      resume() {
+        if (!paused || !active() || finish) return;
+        paused = false;
+        redditThrough = Math.max(redditThrough, redditUsed()) + group;
+        notice?.remove();
+        notice = undefined;
+        delete document.documentElement.dataset.siftFinished;
+        scan();
+        settle();
+      },
+    });
+  }
 
   function stop(reason: NonNullable<typeof finish>) {
     if (finish) return;
     finish = reason;
+    notice?.remove();
+    paused = false;
     document.documentElement.dataset.siftFinished = reason;
     for (const el of records.keys()) {
       if (el.dataset.siftPost === 'wait') state(el, 'end');
@@ -139,20 +189,30 @@ export function meter(
     });
   }
 
+  const ready = () =>
+    active() &&
+    !finish &&
+    !paused &&
+    !document.hidden &&
+    (site !== 'reddit' || (document.hasFocus() && settling === undefined));
+
   async function flush() {
-    if (busy || finish || !active() || document.visibilityState !== 'visible') return;
+    if (busy || !ready()) return;
     if (available() <= 0) return stop('end');
     // DOM order is significant when fewer slots remain than visible cards.
     const candidates = Array.from(records, ([el, post]) => ({ el, post }))
       .filter(({ el }) => visible.has(el) && el.dataset.siftPost === 'wait' && el.isConnected)
       .sort((a, b) => a.el.getBoundingClientRect().top - b.el.getBoundingClientRect().top)
-      .slice(0, Math.min(8, available()));
+      .slice(
+        0,
+        Math.min(8, available(), group ? Math.max(1, redditThrough - redditUsed()) : Infinity),
+      );
     if (!candidates.length) return;
     busy = true;
     try {
       const refined = await refine(candidates);
-      if (!active() || finish || document.hidden) return;
-      const targets = refined.filter((t) => current(t) && visible.has(t.el));
+      if (!ready()) return;
+      const targets = refined.filter(inView);
       if (!targets.length) return;
       const batch = await Promise.all(
         targets.map(async ({ post }) => ({
@@ -160,9 +220,11 @@ export function meter(
           link: post.link ? await digest(post.link) : undefined,
         })),
       );
-      if (!active() || finish || document.hidden || !targets.every(current)) return;
+      if (!ready() || !targets.every(inView)) return;
+      const before = group ? redditUsed() : 0;
       const results: Verdict[] | null = await browser.runtime.sendMessage({
         type: 'admit',
+        redditThrough: redditThrough || undefined,
         version,
         site,
         batch,
@@ -171,10 +233,16 @@ export function meter(
       if (!results || results.length !== targets.length) return stop('error');
       targets.forEach(({ el, post }, i) => {
         if (!current({ el, post })) return;
+        if (results[i] === 'pause') return;
         if (results[i] === 'duplicate') hide(el, post, 'duplicate');
         else state(el, results[i] === 'show' ? 'show' : 'end');
       });
       if (results.includes('end') || available() <= 0) stop('end');
+      else if (
+        results.includes('pause') ||
+        (before < redditThrough && redditUsed() >= redditThrough)
+      )
+        pause();
     } catch {
       if (active()) stop('error');
     } finally {
@@ -184,7 +252,7 @@ export function meter(
           .catch(() => {});
       }
       busy = false;
-      if (active() && !finish && (visible.size || site === 'hn'))
+      if (ready() && (visible.size || site === 'hn'))
         requestAnimationFrame(() => {
           scan();
           void flush();
@@ -256,8 +324,13 @@ export function meter(
     },
     { capture: true, signal },
   );
-  document.addEventListener('visibilitychange', () => void flush(), { signal });
+  if (site === 'reddit') {
+    window.addEventListener('scroll', settle, { signal, capture: true, passive: true });
+    window.addEventListener('focus', settle, { signal });
+    document.addEventListener('visibilitychange', settle, { signal });
+  } else document.addEventListener('visibilitychange', () => void flush(), { signal });
   signal.addEventListener('abort', () => {
+    window.clearTimeout(settling);
     observer.disconnect();
     notice?.remove();
     records.forEach((_, el) => delete el.dataset.siftPost);

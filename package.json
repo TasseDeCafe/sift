@@ -2,7 +2,7 @@
   "name": "sift",
   "description": "Set a daily post limit, filter distracting topics and hide endless feeds while keeping direct links and messages available.",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "packageManager": "pnpm@12.4.1",
   "scripts": {

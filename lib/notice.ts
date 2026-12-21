@@ -1,16 +1,23 @@
 import { browser } from 'wxt/browser';
+import { attachSuggestions, readingStyles } from './suggestion-panel';
 import { names, type Site } from './sites';
 
-type Reason = 'end' | 'block' | 'empty' | 'error' | 'sync';
+type Reason = 'pause' | 'end' | 'block' | 'empty' | 'error' | 'sync';
 const containers: Record<Site, string> = {
   instagram: 'main, [role="main"]',
   x: '[data-testid="primaryColumn"], main:not(:has([data-testid="primaryColumn"]))',
-  reddit: 'shreddit-feed,#siteTable, [data-testid="post-container"],shreddit-post',
+  reddit:
+    'shreddit-feed,#siteTable,.sitetable.linklisting, [data-testid="post-container"],shreddit-post',
   hn: '#bigbox > td > table',
   linkedin: 'main,[role="main"]',
 };
 
-export function mountNotice(site: Site, reason: Reason, replace = false) {
+export function mountNotice(
+  site: Site,
+  reason: Reason,
+  replace = false,
+  batch?: { size: number; remaining: () => number; resume: () => void },
+) {
   const host = document.createElement('div');
   host.id = 'sift-notice';
   host.style.cssText =
@@ -31,9 +38,12 @@ export function mountNotice(site: Site, reason: Reason, replace = false) {
     button {color:#1a493f;background:#e8ede6}
     button:hover,a:hover {filter:brightness(.93)}
   `;
+  const recommend = reason === 'end' || reason === 'block';
+  if (recommend) style.textContent += readingStyles;
   const panel = document.createElement('section');
   const title = document.createElement('h2');
   title.textContent = {
+    pause: 'Reddit paused.',
     end: 'That’s it for today.',
     block: names[site] + ' feed is off.',
     empty: 'No more matches here.',
@@ -42,6 +52,7 @@ export function mountNotice(site: Site, reason: Reason, replace = false) {
   }[reason];
   const detail = document.createElement('p');
   detail.textContent = {
+    pause: 'Continue when you’re ready.',
     end: 'Your daily limit resets at midnight. Shared links still open.',
     block:
       site === 'instagram'
@@ -52,11 +63,31 @@ export function mountNotice(site: Site, reason: Reason, replace = false) {
     error: 'Reload this page to try again. Shared links still open.',
   }[reason];
   panel.append(document.createElement('i'), title, detail);
+  const dispose = recommend ? attachSuggestions(panel, site) : undefined;
   if (site === 'instagram') {
     const inbox = document.createElement('a');
     inbox.href = '/direct/inbox/';
     inbox.textContent = 'Open messages';
     panel.append(inbox);
+  }
+  let updateBatch: (() => void) | undefined;
+  if (batch) {
+    const more = document.createElement('button');
+    let previous: number | undefined;
+    updateBatch = () => {
+      const left = Math.max(0, batch.remaining());
+      if (previous === left) return;
+      previous = left;
+      const count = Math.min(batch.size, left);
+      detail.textContent = left + (left === 1 ? ' post left today.' : ' posts left today.');
+      more.textContent = count === 1 ? 'Show next post' : 'Show up to ' + count + ' more';
+      more.disabled = !count;
+    };
+    more.style.cssText = 'background:#1a493f;color:white';
+    more.onclick = (event) => {
+      if (event.isTrusted) batch.resume();
+    };
+    panel.append(more);
   }
   const action = document.createElement('button');
   action.textContent = 'Sift settings';
@@ -64,19 +95,34 @@ export function mountNotice(site: Site, reason: Reason, replace = false) {
   panel.append(action);
   root.append(style, panel);
   function place() {
+    updateBatch?.();
     if (host.isConnected) return;
     const container = document.querySelector<HTMLElement>(containers[site]);
     if (!container) return;
     if (replace) container.before(host);
     else if (site === 'hn') container.after(host);
     else {
-      const first = document.querySelector<HTMLElement>('[data-sift-post="end"]');
-      if (first) first.before(host);
+      // A quick scroll can leave skipped rows above the first visible card.
+      const last =
+        site === 'reddit'
+          ? Array.from(document.querySelectorAll<HTMLElement>('[data-sift-post="show"]')).at(-1)
+          : undefined;
+      const first = document.querySelector<HTMLElement>(
+        batch ? '[data-sift-post="wait"]' : '[data-sift-post="end"]',
+      );
+      if (last) last.after(host);
+      else if (first) first.before(host);
       else if (container.matches('shreddit-post,[data-testid="post-container"]'))
         container.after(host);
       else container.append(host);
     }
   }
   place();
-  return { place, remove: () => host.remove() };
+  return {
+    place,
+    remove: () => {
+      dispose?.();
+      host.remove();
+    },
+  };
 }

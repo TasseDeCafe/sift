@@ -3,7 +3,7 @@ body {
   padding: 14px 21px 12px;
 }
 header {
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 }
 .settings {
   width: 34px;
@@ -16,7 +16,7 @@ header {
   background: #e8ede7;
 }
 .heading {
-  margin: 17px 0 4px;
+  margin: 12px 0 4px;
 }
 h1 {
   font-size: 16px;
@@ -47,4 +47,33 @@ footer {
   align-items: center;
   justify-content: center;
   gap: 6px;
+}
+.summary {
+  height: 126px;
+}
+.site {
+  min-height: 45px;
+}
+.reading-actions {
+  display: flex;
+  margin-bottom: 10px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  overflow: hidden;
+  background: #fffefa;
+}
+.reading-actions button {
+  flex: 1 1 auto;
+  padding: 9px 6px;
+  color: var(--green);
+  font-size: 13px;
+}
+.reading-actions button + button {
+  border-left: 1px solid var(--line);
+}
+.reading-actions button:hover {
+  background: var(--faint);
+}
+.reading-actions button:focus-visible {
+  outline-offset: -3px;
 }
