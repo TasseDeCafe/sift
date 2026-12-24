@@ -71,6 +71,7 @@ export function mountNotice(
     panel.append(inbox);
   }
   let updateBatch: (() => void) | undefined;
+  let inRow = false;
   if (batch) {
     const more = document.createElement('button');
     let previous: number | undefined;
@@ -111,7 +112,13 @@ export function mountNotice(
         batch ? '[data-sift-post="wait"]' : '[data-sift-post="end"]',
       );
       if (last) last.after(host);
-      else if (first) first.before(host);
+      else if (first) {
+        first.before(host);
+        inRow = true;
+      }
+      // X discards the row holding the notice when scrolling up. Wait for the end
+      // of the feed to return instead of moving to the bottom of the page.
+      else if (site === 'x' && inRow) return;
       else if (container.matches('shreddit-post,[data-testid="post-container"]'))
         container.after(host);
       else container.append(host);

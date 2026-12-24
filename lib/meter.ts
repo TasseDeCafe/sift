@@ -37,6 +37,25 @@ export function meter(
   const records = new Map<HTMLElement, Post>();
   const visible = new Set<HTMLElement>();
   const excluded = new Set<string>();
+  // Virtual lists discard rows that leave the screen and build them again on the
+  // way back. A rebuilt row must not go blank while the same decision is repeated.
+  const decided = new Map<string, 'show' | 'hide'>();
+  const identity = (post: Post) =>
+    JSON.stringify([post.key, post.text, post.link, !!post.promoted]);
+  // X measures a row as it is inserted, before scan can mark it. At full height a
+  // filtered row would push the posts being read off the screen when scrolling up.
+  const collapsed = new Set<string>();
+  const sheet = document.createElement('style');
+  function collapse(key: string, on: boolean) {
+    if (site !== 'x' || !/^\d+$/.test(key) || collapsed.has(key) === on) return;
+    if (on) collapsed.add(key);
+    else collapsed.delete(key);
+    const cards = Array.from(collapsed, (id) => `[data-href$='/status/${id}']`).join();
+    sheet.textContent =
+      cards &&
+      `html[data-sift-limit='x'] main li[data-index]:has(> :is(${cards}):not([data-sift-post])):not([role='dialog'] *) { height: 1px !important; overflow: hidden !important; list-style: none !important; }`;
+    if (!sheet.isConnected) document.documentElement.append(sheet);
+  }
   const modelResults = new Map<string, Label | 'model'>();
   let modelFailed = false;
   let busy = false;
@@ -114,6 +133,8 @@ export function meter(
   const review: Promise<Hidden>[] = [];
   function hide(el: HTMLElement, post: Post, reason: Reason) {
     state(el, 'hide');
+    decided.set(identity(post), 'hide');
+    collapse(post.key, true);
     if (settings.history && !excluded.has(post.key)) {
       const url = permalink(site, el, post);
       const term = reason === 'muted' ? matchingTerm(settings.exclude, post.text) : undefined;
@@ -235,7 +256,11 @@ export function meter(
         if (!current({ el, post })) return;
         if (results[i] === 'pause') return;
         if (results[i] === 'duplicate') hide(el, post, 'duplicate');
-        else state(el, results[i] === 'show' ? 'show' : 'end');
+        else if (results[i] === 'show') {
+          state(el, 'show');
+          decided.set(identity(post), 'show');
+          collapse(post.key, false);
+        } else state(el, 'end');
       });
       if (results.includes('end') || available() <= 0) stop('end');
       else if (
@@ -295,7 +320,11 @@ export function meter(
       )
         continue;
       records.set(el, post);
-      if (finish) {
+      const verdict = decided.get(identity(post));
+      if (verdict) {
+        // Already counted or filtered today, so this also holds after the limit.
+        state(el, verdict);
+      } else if (finish) {
         if (previous?.key !== post.key) state(el, 'end');
       } else {
         state(el, 'wait');
@@ -332,6 +361,7 @@ export function meter(
   signal.addEventListener('abort', () => {
     window.clearTimeout(settling);
     observer.disconnect();
+    sheet.remove();
     notice?.remove();
     records.forEach((_, el) => delete el.dataset.siftPost);
     delete document.documentElement.dataset.siftFinished;

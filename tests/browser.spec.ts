@@ -602,6 +602,89 @@ test('a recycled X card is checked again, and posts below the viewport do not sp
   await expect(page.locator('article').last()).toHaveAttribute('data-sift-post', 'show');
   await page.close();
 });
+// X unmounts rows that leave the screen and measures each new one as it is inserted.
+async function rebuild(page: Page, index: number, html: string) {
+  return page.evaluate(
+    async ({ index, html }) => {
+      const list = document.querySelector('main ul')!;
+      list.querySelector(`li[data-index="${index}"]`)?.remove();
+      await new Promise(requestAnimationFrame);
+      list.insertAdjacentHTML('beforeend', html);
+      const row = list.querySelector<HTMLElement>(`li[data-index="${index}"]`)!;
+      const height = row.offsetHeight;
+      // Sift marks the row in the first frame. Look at the start of the next one,
+      // well before a reply from the background.
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      const card = row.querySelector<HTMLElement>(':scope > [role="article"]')!;
+      return { height, state: card.dataset.siftPost };
+    },
+    { index, html },
+  );
+}
+
+test('rebuilt X rows keep their verdict without a blank gap or another request', async () => {
+  await reset({ exclude: 'ignored' });
+  const good = xRow(0, 501, 'Fresh oranges');
+  const bad = xRow(1, 502, 'Ignored oranges');
+  const page = await pageAt('https://x.com/home', '<main><ul>' + good + bad + '</ul></main>');
+  const card = (index: number) => page.locator(`li[data-index="${index}"] > [role="article"]`);
+  await expect(card(0)).toHaveAttribute('data-sift-post', 'show');
+  await expect(card(1)).toHaveAttribute('data-sift-post', 'hide');
+  // A stalled background makes any repeated check visible.
+  const worker = context.serviceWorkers()[0]!;
+  await worker.evaluate(() => {
+    const local = chrome.storage.local;
+    const get = local.get.bind(local);
+    Object.assign(globalThis, { restore: () => (local.get = get) });
+    local.get = (async (...args: Parameters<typeof get>) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return get(...args);
+    }) as typeof get;
+  });
+  try {
+    expect((await rebuild(page, 0, good)).state).toBe('show');
+    expect(await rebuild(page, 1, bad)).toEqual({ height: 1, state: 'hide' });
+    // The same row number with another post still needs its own check.
+    expect((await rebuild(page, 0, xRow(0, 503, 'New oranges'))).state).toBe('wait');
+    expect((await rebuild(page, 1, xRow(1, 504, 'Ignored too'))).height).toBeGreaterThan(1);
+  } finally {
+    await worker.evaluate(() => (globalThis as unknown as { restore: () => void }).restore());
+  }
+  await expect(card(0)).toHaveAttribute('data-sift-post', 'show');
+  await expect(card(1)).toHaveAttribute('data-sift-post', 'hide');
+  expect(await used()).toBe(2);
+  await page.evaluate(() => history.pushState(null, '', '/writer/status/502'));
+  await expect(page.locator('[data-sift-post]')).toHaveCount(0);
+  await page.evaluate((html) => {
+    document.querySelector('main ul')!.innerHTML = html;
+  }, bad);
+  await expect(card(1)).toBeVisible();
+  expect(
+    await page.locator('li[data-index="1"]').evaluate((el) => (el as HTMLElement).offsetHeight),
+  ).toBeGreaterThan(1);
+  await page.close();
+});
+
+test('approved X posts stay readable after the limit and the notice returns with the end', async () => {
+  await reset({ limit: 1 });
+  const good = xRow(0, 511, 'First');
+  const late = xRow(1, 512, 'Second');
+  const page = await pageAt('https://x.com/home', '<main><ul>' + good + late + '</ul></main>');
+  const notice = page.locator('#sift-notice');
+  await expect(page.locator('html')).toHaveAttribute('data-sift-finished', 'end');
+  await expect(page.locator('li[data-index="1"] > #sift-notice')).toBeVisible();
+  await page.locator('li[data-index="1"]').evaluate((el) => el.remove());
+  await expect(notice).toHaveCount(0);
+  expect((await rebuild(page, 0, good)).state).toBe('show');
+  await expect(notice).toHaveCount(0);
+  expect((await rebuild(page, 1, late)).state).toBe('end');
+  await expect(page.locator('li[data-index="1"] > #sift-notice')).toBeVisible();
+  await expect(page.locator('li[data-index="0"] > [role="article"]')).toBeVisible();
+  expect(await used()).toBe(1);
+  await page.close();
+});
+
 test('Reddit and LinkedIn filter native post nodes and exempt discussions', async () => {
   await reset({ include: 'oranges', russian: true });
   const page = await pageAt(
